@@ -55,8 +55,32 @@ class DomainTest {
     // Every month from the 31st: the 30th in November, the 31st again in December.
     assertEquals(at(2026, 11, 30).toEpochMilli(), nextRepeat(at(2026, 10, 31).toEpochMilli(), Repeat(1, RepeatUnit.MONTHS), at(2026, 11, 1), zone))
     assertEquals(at(2026, 12, 31).toEpochMilli(), nextRepeat(at(2026, 10, 31).toEpochMilli(), Repeat(1, RepeatUnit.MONTHS), at(2026, 12, 1), zone))
+    // Done time after time, it still counts from the first date: the 31st survives February.
+    var monthly = Data(reminders = listOf(Reminder(1, "rent", at = at(2027, 1, 31).toEpochMilli(), repeat = Repeat(1, RepeatUnit.MONTHS))))
+    for (next in listOf(at(2027, 2, 28), at(2027, 3, 31), at(2027, 4, 30), at(2027, 5, 31))) {
+      monthly = monthly.complete(1, java.time.Instant.ofEpochMilli(monthly.reminder(1)!!.at!!), zone)
+      assertEquals(next.toEpochMilli(), monthly.reminder(1)!!.at)
+    }
+    // Its time edited in February: it still counts from the 31st. Another date, or another repeat, starts over.
+    val everyMonth = Repeat(1, RepeatUnit.MONTHS)
+    val february = Reminder(1, "rent", at = at(2027, 2, 28).toEpochMilli(), repeat = everyMonth, first = at(2027, 1, 31).toEpochMilli())
+    val hour = 3_600_000L
+    assertEquals(at(2027, 1, 31).toEpochMilli() + hour, repeatsFrom(february, february.at!! + hour, everyMonth, zone))
+    assertEquals(at(2027, 2, 27).toEpochMilli(), repeatsFrom(february, at(2027, 2, 27).toEpochMilli(), everyMonth, zone))
+    assertEquals(february.at, repeatsFrom(february, february.at!!, yearly, zone))
+    assertEquals(5L, repeatsFrom(null, 5L, everyMonth, zone))
     assertEquals("Every 5 days", Copy.repeatLabel(Repeat(5, RepeatUnit.DAYS)))
     assertEquals("Every year", Copy.repeatLabel(yearly))
+  }
+
+  @Test
+  fun aSecondDoneFromTheSameNotificationDoesNothing() {
+    val tax = Reminder(1, "bollo", at = 1_000L, fired = true, repeat = Repeat(1, RepeatUnit.YEARS))
+    val milk = Reminder(3, "milk", placeId = 2)
+    val data = Data(listOf(Place(2, "Esselunga")), listOf(tax, milk))
+    assertEquals(listOf(tax, milk), data.unchanged(listOf(1, 3), listOf(1_000L, null)))
+    val done = listOf(1, 3).fold(data) { acc, id -> acc.complete(id, java.time.Instant.ofEpochMilli(2_000), ZoneId.of("Europe/Rome")) }
+    assertEquals(emptyList<Reminder>(), done.unchanged(listOf(1, 3), listOf(1_000L, null)))
   }
 
   @Test
@@ -73,8 +97,8 @@ class DomainTest {
     val esselunga = Place(1, "Esselunga", listOf(Spot(45.0, 9.0), Spot(45.1, 9.1)))
     val gym = Place(2, "Gym", listOf(Spot(46.0, 9.0)))
     val data = Data(listOf(esselunga, gym), listOf(Reminder(3, "milk", placeId = 1), Reminder(4, "call mum", at = 0)))
-    assertEquals(listOf("1:0", "1:1"), Fences.plan(data).map { it.requestId })
-    assertEquals(1, Fences.placeId("1:1"))
+    assertEquals(listOf("1:45.0,9.0", "1:45.1,9.1"), Fences.plan(data).map { it.requestId })
+    assertEquals(1, Fences.placeId("1:45.1,9.1"))
   }
 
   @Test
@@ -83,12 +107,10 @@ class DomainTest {
     val one = Data(listOf(shop), listOf(Reminder(2, "milk", placeId = 1)))
     // Another thing for a place already watched: its fences stay as they are, or a visit in progress is missed.
     assertEquals(emptyList<String>() to emptyList<Fences.Fence>(), Fences.diff(one, one.upsert(Reminder(3, "bread", placeId = 1))))
-    // A spot gone: the last request id goes, the first is replaced by the spot that moved into it.
-    val (gone, added) = Fences.diff(one, one.upsert(shop.copy(spots = listOf(Spot(45.1, 9.1)))))
-    assertEquals(listOf("1:1"), gone)
-    assertEquals(listOf("1:0"), added.map { it.requestId })
+    // A spot gone: only its fence goes; the other one is left alone, even though it's now first.
+    assertEquals(listOf("1:45.0,9.0") to emptyList<Fences.Fence>(), Fences.diff(one, one.upsert(shop.copy(spots = listOf(Spot(45.1, 9.1))))))
     // The last thing done: every fence of the place goes.
-    assertEquals(listOf("1:0", "1:1") to emptyList<Fences.Fence>(), Fences.diff(one, one.removeReminder(2)))
+    assertEquals(listOf("1:45.0,9.0", "1:45.1,9.1") to emptyList<Fences.Fence>(), Fences.diff(one, one.removeReminder(2)))
   }
 
   @Test
@@ -113,6 +135,8 @@ class DomainTest {
     val done = before.fold(data) { acc, r -> acc.complete(r.id, java.time.Instant.EPOCH, java.time.ZoneOffset.UTC) }
     assertEquals(before, done.restore(before).reminders)
     assertEquals(listOf(5), done.removePlace(1).restore(before).reminders.map { it.id })
+    // One undone goes back to its own line, not to the end of the list.
+    assertEquals(before, data.removeReminder(2).restore(before.take(1)).reminders)
   }
 
   @Test
@@ -204,6 +228,10 @@ class DomainTest {
     assertEquals(Nudges.Kind.DAY_BEFORE, Nudges.next(reminder, t(5, 28, 12), zone)?.kind)
     // The phone was off through the due time: the reminder itself still comes, once.
     assertEquals(due, Nudges.next(reminder, t(6, 1, 15), zone)?.at)
+    // On time or a few minutes after it says so; hours or days after, it comes as a late one.
+    assertEquals(Nudges.Kind.DUE, Nudges.next(reminder, t(6, 1, 9, 5), zone)?.kind)
+    assertEquals(Nudges.Nudge(due, Nudges.Kind.LATE, 0), Nudges.next(reminder, t(6, 1, 15), zone))
+    assertEquals(Nudges.Nudge(due, Nudges.Kind.LATE, 2), Nudges.next(reminder, t(6, 3, 8), zone))
     // Fired at 15:00 (late): the nudges carry on from now, not from the ones missed.
     assertEquals(t(6, 1, 17), Nudges.next(reminder.copy(fired = true, lastNudge = t(6, 1, 15)), t(6, 1, 15), zone)?.at)
     // The evening-before heads-up delivered only after the due time: the reminder itself still comes.
@@ -212,6 +240,11 @@ class DomainTest {
     assertNull(Nudges.next(reminder.copy(fired = true, lastNudge = t(6, 8, 9)), t(6, 8, 9, 1), zone))
     // Due in the evening: no heads-up the evening before only three hours earlier on the same day.
     assertEquals(Nudges.Kind.DAY_BEFORE, Nudges.plan(t(6, 2, 19), zone)[1].kind)
+    // Repeating: no heads-up that looks as far ahead as the step, or one comes right after Done.
+    val headsUps = { r: Repeat -> Nudges.plan(t(6, 8, 9), zone, r).map { it.kind }.filter { it == Nudges.Kind.WEEK_BEFORE || it == Nudges.Kind.DAY_BEFORE } }
+    assertEquals(emptyList<Nudges.Kind>(), headsUps(Repeat(1, RepeatUnit.DAYS)))
+    assertEquals(listOf(Nudges.Kind.DAY_BEFORE), headsUps(Repeat(1, RepeatUnit.WEEKS)))
+    assertEquals(listOf(Nudges.Kind.WEEK_BEFORE, Nudges.Kind.DAY_BEFORE), headsUps(Repeat(1, RepeatUnit.MONTHS)))
     assert(Nudges.plan(t(6, 1, 22, 30), zone).none { it.kind == Nudges.Kind.DAY_BEFORE && it.at > t(6, 1, 19) })
   }
 
@@ -237,9 +270,10 @@ class DomainTest {
     assertEquals("TOMORROW · 09:00", Copy.whenLabel(LocalDateTime.of(2026, 10, 10, 9, 0), today))
     assertEquals("MON 12 OCT · 09:00", Copy.whenLabel(LocalDateTime.of(2026, 10, 12, 9, 0), today))
     assertEquals("1 JUN 2027 · 09:00", Copy.whenLabel(LocalDateTime.of(2027, 6, 1, 9, 0), today))
+    assertEquals("TODAY", Copy.whenLabel(LocalDateTime.of(2026, 10, 9, 18, 30), today, time = false))
     assertEquals("You're at Esselunga. Past you left you this:", Copy.placeTitle("Esselunga", 0))
     assertEquals("Hello from Esselunga. You wanted to remember:", Copy.placeTitle("Esselunga", 7))
-    assertEquals("The shop, at last. Glad I caught you:", Copy.placeTitle("the shop", 5))
+    assertEquals("The shop, at last. You left yourself this:", Copy.placeTitle("the shop", 5))
     assertEquals("It's that time of the year again:", Copy.timeTitle(0, Repeat(1, RepeatUnit.YEARS)))
     assertEquals("Back again, as agreed:", Copy.timeTitle(0, Repeat(2, RepeatUnit.WEEKS)))
     // Three reminders at one shop open the same way on a day.

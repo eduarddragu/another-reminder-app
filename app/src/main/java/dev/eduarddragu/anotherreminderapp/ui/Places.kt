@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
@@ -24,17 +23,11 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -51,7 +44,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import dev.eduarddragu.anotherreminderapp.R
 import dev.eduarddragu.anotherreminderapp.theme.Motion
-import dev.eduarddragu.anotherreminderapp.theme.fadeThrough
 import dev.eduarddragu.anotherreminderapp.ui.components.LineIcon
 import dev.eduarddragu.anotherreminderapp.ui.components.PressCard
 import dev.eduarddragu.anotherreminderapp.ui.components.SaveButton
@@ -68,17 +60,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -88,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.location.LocationServices
@@ -100,10 +90,12 @@ import dev.eduarddragu.anotherreminderapp.domain.Coordinates
 import dev.eduarddragu.anotherreminderapp.domain.Data
 import dev.eduarddragu.anotherreminderapp.domain.Place
 import dev.eduarddragu.anotherreminderapp.domain.Spot
+import dev.eduarddragu.anotherreminderapp.triggers.GeofenceReceiver
 import dev.eduarddragu.anotherreminderapp.triggers.Notifications
 import dev.eduarddragu.anotherreminderapp.ui.components.ButtonLabel
 import dev.eduarddragu.anotherreminderapp.ui.components.CardLabel
 import dev.eduarddragu.anotherreminderapp.ui.components.ConfirmDelete
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -115,7 +107,6 @@ import dev.eduarddragu.anotherreminderapp.ui.components.ScreenTitle
 import dev.eduarddragu.anotherreminderapp.ui.components.Screen
 import dev.eduarddragu.anotherreminderapp.ui.components.SectionLabel
 import dev.eduarddragu.anotherreminderapp.ui.components.TextAction
-import dev.eduarddragu.anotherreminderapp.ui.components.cardOutline
 
 @Composable
 fun PlacesScreen(data: Data, onOpen: (Int?) -> Unit) {
@@ -163,6 +154,7 @@ fun PlacesScreen(data: Data, onOpen: (Int?) -> Unit) {
       val step = arrival[2 + minOf(index, 5)]
       val lifted = dragging == place.id
       val lift by animateFloatAsState(if (lifted) 1f else 0f, tween(Motion.SHORT, easing = Motion.EaseUi), label = "lift")
+      val cardShape = MaterialTheme.shapes.large
       Box(
         Modifier.padding(bottom = 8.dp)
           // The others glide out of the way; the one in hand follows the finger instead.
@@ -173,10 +165,11 @@ fun PlacesScreen(data: Data, onOpen: (Int?) -> Unit) {
             scaleX = 1f + 0.03f * lift
             scaleY = 1f + 0.03f * lift
             shadowElevation = 12.dp.toPx() * lift
-            shape = RoundedCornerShape(24.dp)
+            shape = cardShape
             clip = false
           }
-          .pointerInput(place.id) {
+          // Keyed on the places too: saving an order makes a new [order] state, and the old gesture would write to the old one.
+          .pointerInput(place.id, data.places) {
             detectDragGesturesAfterLongPress(
               onDragStart = {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -197,12 +190,12 @@ fun PlacesScreen(data: Data, onOpen: (Int?) -> Unit) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
               Row(verticalAlignment = Alignment.CenterVertically) {
-                LineIcon(R.drawable.ic_pin)
+                LineIcon(R.drawable.ic_pin, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(10.dp))
                 CardLabel(lead = listOf(spots(place.spots.size).uppercase()), state = if (waiting > 0) (if (waiting == 1) "1 REMINDER" else "$waiting REMINDERS") else null, maxLines = 1)
               }
               Spacer(Modifier.height(10.dp))
-              Text(place.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+              Text(place.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(12.dp))
             SpotMap(place.spots, Modifier.size(72.dp).clip(MaterialTheme.shapes.medium))
@@ -266,6 +259,7 @@ fun PlaceEditor(data: Data, id: Int?, incoming: MapsShare?, onIncomingConsumed: 
   BackHandler(dirty && !saved) { confirmDiscard = true }
 
   val haptics = LocalHapticFeedback.current
+  val focus = LocalFocusManager.current
   val labelScope = rememberCoroutineScope()
   fun add(spot: Spot) {
     if (spots.any { it.samePlace(spot) }) return
@@ -289,25 +283,32 @@ fun PlaceEditor(data: Data, id: Int?, incoming: MapsShare?, onIncomingConsumed: 
   }
   val parsed = Coordinates.parse(shownQuery)
   val scope = rememberCoroutineScope()
-  fun search(text: String = shownQuery, emptyNote: String = "Nothing called that. Add the street or the city.") {
-    val q = text.trim()
+  var running by remember { mutableStateOf<Job?>(null) }
+
+  /** Lists what the first of [queries] to match anything finds, nearest first, and says how it went. */
+  suspend fun list(queries: List<String>, some: String?, none: String) {
+    // Around the phone's last position, else around this place's own spots.
+    val near = lastSpot(context) ?: spots.firstOrNull()
+    var found: List<Search.Found>? = emptyList()
+    for (q in queries) {
+      found = Search.find(q, near)
+      if (found == null || found.isNotEmpty()) break
+    }
+    results = found.orEmpty()
+    note = when {
+      found == null -> "Search didn't answer. Check the connection, or paste coordinates."
+      found.isEmpty() -> none
+      else -> some
+    }
+    searching = false
+  }
+
+  fun search() {
+    val q = shownQuery.trim()
     if (q.isEmpty() || searching) return
     searching = true
     note = null
-    scope.launch {
-      try {
-        // Nearest first: around the phone's last position, else around this place's own spots.
-        val found = Search.find(q, lastSpot(context) ?: spots.firstOrNull())
-        results = found.orEmpty()
-        note = when {
-          found == null -> "Search didn't answer. Check the connection, or paste coordinates."
-          found.isEmpty() -> emptyNote
-          else -> null
-        }
-      } finally {
-        searching = false
-      }
-    }
+    running = scope.launch { list(listOf(q), some = null, none = "Nothing called that. Add the street or the city.") }
   }
 
   /**
@@ -319,41 +320,22 @@ fun PlaceEditor(data: Data, id: Int?, incoming: MapsShare?, onIncomingConsumed: 
     findOpen = true
     if (name.isBlank()) share.name?.let { name = it }
     note = null
+    // A search still running would put its results over these.
+    running?.cancel()
+    searching = true
     scope.launch {
-      searching = true
-      val resolved =
-        try {
-          share.spot?.let { MapsLinks.Resolved(it, null) } ?: share.link?.let { MapsLinks.resolve(it) }
-        } finally {
-          searching = false
-        }
+      val resolved = share.spot?.let { MapsLinks.Resolved(it, null) } ?: share.link?.let { MapsLinks.resolve(it) }
       val place = resolved?.place
       if (name.isBlank()) place?.let { name = it.substringBefore(",") }
       val spot = resolved?.spot
-      val query = share.query ?: place
       if (spot != null) {
         add(spot.copy(label = listOfNotNull(share.name, share.address).joinToString(" · ").ifBlank { place.orEmpty() }))
         note = "Added from Google Maps."
+        searching = false
         return@launch
       }
       // The whole name and address first, then the address alone; the right branch is picked from the list.
-      searching = true
-      try {
-        val near = lastSpot(context) ?: spots.firstOrNull()
-        var found: List<Search.Found>? = emptyList()
-        for (q in query?.let(MapsShare::searches).orEmpty()) {
-          found = Search.find(q, near)
-          if (found == null || found.isNotEmpty()) break
-        }
-        results = found.orEmpty()
-        note = when {
-          found == null -> "Search didn't answer. Check the connection, or paste coordinates."
-          found.isEmpty() -> "Maps sent something I couldn't place. Search it here."
-          else -> "Found it. Pick the right one."
-        }
-      } finally {
-        searching = false
-      }
+      list((share.query ?: place)?.let(MapsShare::searches).orEmpty(), some = "Found it. Pick the right one.", none = "Maps sent something I couldn't place. Search it here.")
     }
   }
 
@@ -380,6 +362,8 @@ fun PlaceEditor(data: Data, id: Int?, incoming: MapsShare?, onIncomingConsumed: 
     take(share)
   }
 
+  val snackbar = remember { SnackbarHostState() }
+  val done = rememberDone(snackbar)
   val arrival = rememberArrival(4)
   val pulse = rememberLocatingPulse(locating || searching)
 
@@ -469,10 +453,11 @@ fun PlaceEditor(data: Data, id: Int?, incoming: MapsShare?, onIncomingConsumed: 
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).animateContentSize(tween(Motion.LIST, easing = Motion.EaseUi))) {
           spots.forEachIndexed { index, spot ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-              Text("%02d".format(index + 1), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(32.dp))
+            // The number on the label's first line, as in NumberedSteps.
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+              Text("%02d".format(index + 1), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(32.dp).alignByBaseline())
               Column(
-                Modifier.weight(1f).clickable(onClickLabel = "Open spot ${index + 1} in Maps") {
+                Modifier.weight(1f).alignByBaseline().clickable(onClickLabel = "Open spot ${index + 1} in Maps") {
                   openInMaps(context, "geo:${spot.lat},${spot.lng}?q=${spot.lat},${spot.lng}(${Uri.encode(spot.label.ifBlank { name.ifBlank { "Spot" } })})")
                 }
               ) {
@@ -491,6 +476,7 @@ fun PlaceEditor(data: Data, id: Int?, incoming: MapsShare?, onIncomingConsumed: 
   }
 
   Screen(
+    snackbar = snackbar,
     bottomBar = {
       if (existing != null) TextAction("Delete", { confirmDelete = true }, color = MaterialTheme.colorScheme.onSurfaceVariant, icon = R.drawable.ic_trash)
       SaveButton(
@@ -499,6 +485,8 @@ fun PlaceEditor(data: Data, id: Int?, incoming: MapsShare?, onIncomingConsumed: 
           // Once: the screen is still tappable while it slides away.
           if (saved) return@SaveButton
           saved = true
+          // An open line on its list closes first, which keeps what was typed.
+          focus.clearFocus()
           val placeId = id ?: data.newId()
           Store.update(context) { it.upsert(Place(placeId, name.trim(), spots)) }
           onSaved(placeId)
@@ -518,7 +506,7 @@ fun PlaceEditor(data: Data, id: Int?, incoming: MapsShare?, onIncomingConsumed: 
             Column(Modifier.animateContentSize(tween(Motion.LIST, easing = Motion.EaseUi))) {
               val waitingHere = data.reminders.filter { it.placeId == existing.id }
               if (waitingHere.isEmpty()) Text("Nothing yet. Add the first thing.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              PlaceChecklist(existing.id, existing.name, waitingHere)
+              PlaceChecklist(existing.id, existing.name, waitingHere, done)
             }
           }
         }
@@ -556,6 +544,7 @@ fun PlaceEditor(data: Data, id: Int?, incoming: MapsShare?, onIncomingConsumed: 
 /** The place and its reminders, with its notification (the place's id), which would list things gone. */
 private fun deletePlace(context: Context, id: Int) {
   Notifications.cancel(context, id)
+  GeofenceReceiver.forget(context, id)
   Store.update(context) { it.removePlace(id) }
 }
 

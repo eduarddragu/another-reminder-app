@@ -19,6 +19,9 @@ object Store {
   private val state = MutableStateFlow(Data())
   val data: StateFlow<Data> = state
 
+  /** The file was there but couldn't be read, so this started empty: Home says so, until it's dismissed. */
+  val unreadable = MutableStateFlow(false)
+
   fun init(context: Context) {
     val path = File(context.filesDir, "data.json")
     file = AtomicFile(path)
@@ -26,9 +29,10 @@ object Store {
     state.value =
       runCatching { json.decodeFromString(Data.serializer(), file.readFully().decodeToString()) }
         .getOrElse { error ->
-          // Keep the unreadable file instead of overwriting it with the next save.
+          unreadable.value = true
+          // Keep the unreadable file instead of overwriting it with the next save. Named by its own date: every start until then finds the same one.
           Log.e("Store", "data.json unreadable, starting empty", error)
-          runCatching { path.copyTo(File(context.filesDir, "data.broken-${System.currentTimeMillis()}.json")) }.onFailure { Log.e("Store", "couldn't keep the unreadable file", it) }
+          runCatching { path.copyTo(File(context.filesDir, "data.broken-${path.lastModified()}.json"), overwrite = true) }.onFailure { Log.e("Store", "couldn't keep the unreadable file", it) }
           Data()
         }
   }

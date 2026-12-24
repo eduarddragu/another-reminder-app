@@ -32,14 +32,16 @@ class MainActivity : ComponentActivity() {
   private var foreground by mutableStateOf(true)
   private var background by mutableStateOf(true)
   private var share by mutableStateOf<MapsShare?>(null)
+  private var openPlace by mutableStateOf<Int?>(null)
 
   private val prefs by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
-  private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh() }
+  // Nothing here: the dialog pauses the activity, and onResume refreshes and sees what was just granted.
+  private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
-    if (savedInstanceState == null) readShare(intent)
+    if (savedInstanceState == null) readIntent(intent)
     refresh()
     // Ask once, on the first launch. After that only the Home card asks.
     if (!notifications && !prefs.getBoolean(KEY_ASKED, false)) {
@@ -49,7 +51,9 @@ class MainActivity : ComponentActivity() {
     setContent {
       val data by Store.data.collectAsState()
       val watchProblem by PlaceWatch.problem.collectAsState()
+      val unreadable by Store.unreadable.collectAsState()
       val problems = buildList {
+        if (unreadable) add(Problem("Your reminders couldn't be read, so this starts empty. The old file is still on the phone.", "OK") { Store.unreadable.value = false })
         if (!notifications) add(Problem("Notifications are off. Reminders are shouting into the void.", "Turn on", ::enableNotifications))
         if (data.reminders.any { it.placeId != null }) {
           when {
@@ -63,20 +67,22 @@ class MainActivity : ComponentActivity() {
       }
       ReminderTheme {
         // The Surface sets the content color: without it, text with no color of its own is black even at night.
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { App(problems, share, onShareConsumed = { share = null }) }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { App(problems, share, onShareConsumed = { share = null }, openPlace, onPlaceOpened = { openPlace = null }) }
       }
     }
   }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    readShare(intent)
+    readIntent(intent)
   }
 
-  private fun readShare(intent: Intent) {
-    // Reopened from Recents, the task replays the share that started it: that one was already handled.
+  /** A Google Maps share, or a tap on a place's notification. */
+  private fun readIntent(intent: Intent) {
+    // Reopened from Recents, the task replays the intent that started it: that one was already handled.
     if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
     if (intent.action == Intent.ACTION_SEND) share = intent.getStringExtra(Intent.EXTRA_TEXT)?.let(MapsShare::parse)
+    if (intent.hasExtra(Notifications.EXTRA_PLACE)) openPlace = intent.getIntExtra(Notifications.EXTRA_PLACE, 0)
   }
 
   override fun onResume() {

@@ -135,15 +135,20 @@ class GeofenceReceiver : BroadcastReceiver() {
     val now = System.currentTimeMillis()
     // One notification per place, with everything waiting there. Coarse fixes at the edge of a fence enter it
     // again and again: once an hour per place is enough.
-    placeIds.mapNotNull(data::place).filter { now - prefs.getLong("notified_${it.id}", 0) >= QUIET_MS }.forEach { place ->
+    placeIds.mapNotNull(data::place).filter { now - prefs.getLong(notifiedKey(it.id), 0) >= QUIET_MS }.forEach { place ->
       val waiting = data.reminders.filter { it.placeId == place.id }
       if (waiting.isEmpty()) return@forEach
       Notifications.showPlace(context, place, waiting, Copy.placeTitle(place.name, Copy.placeSeed(place.id)))
-      prefs.edit { putLong("notified_${place.id}", now) }
+      prefs.edit { putLong(notifiedKey(place.id), now) }
     }
   }
 
-  private companion object {
-    const val QUIET_MS = 60 * 60_000L
+  companion object {
+    private const val QUIET_MS = 60 * 60_000L
+
+    private fun notifiedKey(placeId: Int) = "notified_$placeId"
+
+    /** A deleted place's quiet hour: ids are never reused, so its key would only pile up. */
+    fun forget(context: Context, placeId: Int) = context.getSharedPreferences("system", Context.MODE_PRIVATE).edit { remove(notifiedKey(placeId)) }
   }
 }

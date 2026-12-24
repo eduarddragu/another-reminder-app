@@ -5,12 +5,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,17 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import dev.eduarddragu.anotherreminderapp.ui.components.Field
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.clip
@@ -39,11 +26,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,7 +50,6 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -83,15 +67,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.eduarddragu.anotherreminderapp.R
-import dev.eduarddragu.anotherreminderapp.data.Store
 import dev.eduarddragu.anotherreminderapp.domain.Copy
 import dev.eduarddragu.anotherreminderapp.domain.Countdown
 import dev.eduarddragu.anotherreminderapp.domain.Data
 import dev.eduarddragu.anotherreminderapp.domain.Reminder
 import dev.eduarddragu.anotherreminderapp.theme.Motion
-import dev.eduarddragu.anotherreminderapp.theme.NumeralsLarge
+import dev.eduarddragu.anotherreminderapp.theme.Numerals
+import dev.eduarddragu.anotherreminderapp.theme.NumeralsSmall
 import dev.eduarddragu.anotherreminderapp.theme.fadeThrough
-import dev.eduarddragu.anotherreminderapp.triggers.Notifications
 import dev.eduarddragu.anotherreminderapp.ui.components.Beacon
 import dev.eduarddragu.anotherreminderapp.ui.components.ButtonLabel
 import dev.eduarddragu.anotherreminderapp.ui.components.CardLabel
@@ -131,14 +114,13 @@ private const val HERO_STEPS = 4
 
 @Composable
 fun HomeScreen(data: Data, problems: List<Problem>, onOpen: (Int?) -> Unit, onPlaces: () -> Unit, onOpenPlace: (Int) -> Unit) {
-  val context = LocalContext.current
   val snackbar = remember { SnackbarHostState() }
-  val scope = rememberCoroutineScope()
+  val done = rememberDone(snackbar)
   val now = rememberMinute()
   val zone = ZoneId.systemDefault()
 
-  val due = data.reminders.filter { it.at != null && it.fired }.sortedBy { it.at }
-  val upcoming = data.reminders.filter { it.at != null && !it.fired }.sortedBy { it.at }
+  // Due by the clock too, not only once its notification went out: an alarm set late takes a few seconds to arrive.
+  val (due, upcoming) = data.reminders.filter { it.at != null }.sortedBy { it.at }.partition { it.fired || !local(it.at!!, zone).isAfter(now) }
   // In the order the places list has, which can be dragged.
   val atPlace = data.reminders.filter { it.placeId != null }.sortedBy { r -> data.places.indexOfFirst { it.id == r.placeId } }
   val next = upcoming.firstOrNull()
@@ -153,135 +135,111 @@ fun HomeScreen(data: Data, problems: List<Problem>, onOpen: (Int?) -> Unit, onPl
     )
   fun cardStep(index: Int): Animatable<Float, AnimationVector1D>? = arrival.getOrNull(HERO_STEPS + minOf(index, STAGGERED_CARDS - 1))
 
-  fun done(reminder: Reminder) {
-    Notifications.cancel(context, reminder.id)
-    // A place's notification lists everything there: it's out of date once one of them is done.
-    reminder.placeId?.let { Notifications.cancel(context, it) }
-    Store.update(context) { it.complete(reminder.id, Instant.now(), zone) }
-    val back = Store.data.value.reminder(reminder.id)?.at
-    val message = if (back != null) Copy.backOn(local(back, zone)) else "Done: ${reminder.text.trimEnd('.')}."
-    scope.launch {
-      snackbar.currentSnackbarData?.dismiss()
-      if (snackbar.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-        Store.update(context) { it.restore(listOf(reminder)) }
+  Screen(
+    snackbar = snackbar,
+    barWithKeyboard = false,
+    bottomBar = {
+      // At night a solid accent slab is the brightest thing on screen, brighter than the name: a warm fill instead.
+      val night = isSystemInDarkTheme()
+      Button(
+        onClick = { onOpen(null) },
+        shape = MaterialTheme.shapes.medium,
+        colors = if (night) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.primary) else ButtonDefaults.buttonColors(),
+        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+      ) { ButtonLabel(R.drawable.ic_plus, "New reminder") }
+      OutlinedButton(onClick = onPlaces, shape = MaterialTheme.shapes.medium, border = cardOutline(), modifier = Modifier.heightIn(min = 48.dp)) { ButtonLabel(R.drawable.ic_pin, "Places") }
+    }
+  ) {
+    item {
+      Hero(
+        now = now,
+        // Only deadlines count up here: what's due, and what will be within three days. Places have none.
+        tally = listOfNotNull(
+          "${due.size} due".takeIf { due.isNotEmpty() },
+          upcoming.count { ChronoUnit.HOURS.between(now, local(it.at!!, zone)) < SOON_HOURS }.takeIf { it > 0 }?.let { "$it soon" },
+        ).joinToString(" · ").ifEmpty { null },
+        line = Copy.homeLine(due.map { it.text }, next?.text, nextCountdown, atPlace.firstNotNullOfOrNull { data.place(it.placeId)?.name }),
+        arrival = arrival,
+      )
+    }
+    item {
+      val fraction = nextCountdown?.let { fractionLeft(now, local(next.at!!, zone)) }
+      val description =
+        when {
+          due.isNotEmpty() -> "${due.size} due"
+          next != null && nextCountdown != null -> "Next: ${next.text}, in ${nextCountdown.value} ${nextCountdown.unit}"
+          atPlace.isNotEmpty() -> "Listening for places"
+          else -> "Nothing waiting"
+        }
+      Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Beacon(
+          fraction = fraction,
+          due = due.isNotEmpty(),
+          busyCentre = due.isNotEmpty() || nextCountdown != null,
+          urgent = due.isNotEmpty() || (nextCountdown != null && nextCountdown.unit !in setOf("day", "days")),
+          description = description,
+          appear = { arrival[2].value },
+          modifier = (due.firstOrNull() ?: next)?.let { target -> Modifier.clickable(role = Role.Button, onClickLabel = "Open") { onOpen(target.id) } } ?: Modifier,
+        ) {
+          BeaconCenter(due.size, nextCountdown)
+        }
       }
     }
-  }
-
-  fun doneAll(reminders: List<Reminder>) {
-    reminders.mapNotNull { it.placeId }.distinct().forEach { Notifications.cancel(context, it) }
-    Store.update(context) { d -> reminders.fold(d) { acc, r -> acc.complete(r.id, Instant.now(), zone) } }
-    scope.launch {
-      snackbar.currentSnackbarData?.dismiss()
-      if (snackbar.showSnackbar("All done: ${Copy.placeItems(reminders.map { it.text })}", actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-        Store.update(context) { it.restore(reminders) }
+    items(problems) { problem ->
+      Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        Column(Modifier.padding(20.dp)) {
+          Text(problem.text, style = MaterialTheme.typography.bodyMedium)
+          Spacer(Modifier.height(8.dp))
+          TextAction(problem.action, problem.fix, vertical = 0.dp)
+        }
       }
     }
-  }
-
-  Box(Modifier.fillMaxSize()) {
-    Screen(
-      barWithKeyboard = false,
-      bottomBar = {
-        Button(onClick = { onOpen(null) }, shape = MaterialTheme.shapes.medium, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { ButtonLabel(R.drawable.ic_plus, "New reminder") }
-        OutlinedButton(onClick = onPlaces, shape = MaterialTheme.shapes.medium, border = cardOutline(), modifier = Modifier.heightIn(min = 48.dp)) { ButtonLabel(R.drawable.ic_pin, "Places") }
-      }
-    ) {
+    if (data.reminders.isEmpty()) {
       item {
-        Hero(
-          now = now,
-          // Only deadlines count up here: what's due, and what will be within three days. Places have none.
-          tally = listOfNotNull(
-            "${due.size} due".takeIf { due.isNotEmpty() },
-            upcoming.count { ChronoUnit.HOURS.between(now, local(it.at!!, zone)) < SOON_HOURS }.takeIf { it > 0 }?.let { "$it due soon" },
-          ).joinToString(" · ").ifEmpty { null },
-          line = Copy.homeLine(due.map { it.text }, next?.text, nextCountdown, atPlace.firstNotNullOfOrNull { data.place(it.placeId)?.name }),
-          arrival = arrival,
-        )
-      }
-      item {
-        val fraction = nextCountdown?.let { fractionLeft(now, local(next.at!!, zone)) }
-        val description =
-          when {
-            due.isNotEmpty() -> "${due.size} due"
-            next != null && nextCountdown != null -> "Next: ${next.text}, in ${nextCountdown.value} ${nextCountdown.unit}"
-            atPlace.isNotEmpty() -> "Listening for places"
-            else -> "Nothing waiting"
-          }
-        Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-          Beacon(
-            fraction = fraction,
-            due = due.isNotEmpty(),
-            busyCentre = due.isNotEmpty() || nextCountdown != null,
-            description = description,
-            appear = { arrival[2].value },
-            modifier = (due.firstOrNull() ?: next)?.let { target -> Modifier.clickable(role = Role.Button, onClickLabel = "Open") { onOpen(target.id) } } ?: Modifier,
-          ) {
-            BeaconCenter(due.size, nextCountdown)
-          }
-        }
-      }
-      items(problems) { problem ->
-        Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-          Column(Modifier.padding(20.dp)) {
-            Text(problem.text, style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(8.dp))
-            TextAction(problem.action, problem.fix, vertical = 0.dp)
-          }
-        }
-      }
-      if (data.reminders.isEmpty()) {
-        item {
-          PressCard(onClick = { onOpen(null) }, onClickLabel = "New reminder", modifier = Modifier.padding(top = 8.dp), appear = { arrival[1].value }) {
-            SectionLabel("How it works", Modifier.padding(bottom = 12.dp))
-            NumberedSteps(listOf("Tell it what to remember.", "Pick a place or a time.", "Forget about it."), startDelay = 520)
-          }
-        }
-      }
-      var index = 0
-      section("Now", due, index) { reminder, i ->
-        val since = local(reminder.at!!, zone)
-        ReminderCard(
-          reminder,
-          icon = R.drawable.ic_clock,
-          label = listOfNotNull(Copy.whenLabel(since, now.toLocalDate()), reminder.repeat?.let(Copy::repeatLabel)),
-          due = true,
-          trailing = { modifier -> Text("SINCE ${since.format(DateTimeFormatter.ofPattern(if (since.toLocalDate() == now.toLocalDate()) "HH:mm" else "d MMM", Locale.ENGLISH)).uppercase()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier) },
-          appear = cardStep(i),
-          onOpen = { onOpen(reminder.id) },
-          onDone = { done(reminder) },
-        )
-      }
-      index += due.size
-      section("At a time", upcoming, index) { reminder, i ->
-        val at = local(reminder.at!!, zone)
-        ReminderCard(
-          reminder,
-          icon = R.drawable.ic_clock,
-          label = listOfNotNull(Copy.whenLabel(at, now.toLocalDate()), reminder.repeat?.let(Copy::repeatLabel)),
-          due = false,
-          trailing = { modifier -> Countdown.of(now, at)?.let { CountdownValue(it, urgent = it.unit == "min", modifier) } },
-          appear = cardStep(i),
-          onOpen = { onOpen(reminder.id) },
-          onDone = { done(reminder) },
-        )
-      }
-      index += upcoming.size
-      // One card per place, with everything to do there: the zucca and the sweetener are one trip.
-      val groups = atPlace.groupBy { it.placeId!! }.toList()
-      if (groups.isNotEmpty()) {
-        item(key = "label-At a place") { SectionLabel("At a place", Modifier.padding(top = 24.dp, bottom = 8.dp).animateItem()) }
-        itemsIndexed(groups, key = { _, (placeId, _) -> "place-$placeId" }) { i, (placeId, reminders) ->
-          Box(Modifier.padding(bottom = 8.dp).animateItem(fadeInSpec = tween(Motion.SHORT, easing = Motion.EaseUi), placementSpec = tween(Motion.LIST, easing = Motion.EaseUi), fadeOutSpec = tween(Motion.FADE_OUT))) {
-            PlaceCard(placeId, data.place(placeId)?.name.orEmpty(), reminders, cardStep(index + i), onDone = ::done, onAllDone = { doneAll(reminders) }, onOpenPlace = { onOpenPlace(placeId) })
-          }
+        PressCard(onClick = { onOpen(null) }, onClickLabel = "New reminder", modifier = Modifier.padding(top = 8.dp), appear = { arrival[1].value }) {
+          SectionLabel("How it works", Modifier.padding(bottom = 12.dp))
+          NumberedSteps(listOf("Tell it what to remember.", "Pick a place or a time.", "Forget about it."), startDelay = 520)
         }
       }
     }
-    // In the theme, like a card: Material's inverted snackbar is a white slab at night.
-    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp)) { data ->
-      val colors = MaterialTheme.colorScheme
-      Snackbar(data, Modifier.border(cardOutline(), MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium, containerColor = colors.surfaceContainerLow, contentColor = colors.onSurface, actionColor = colors.primary)
+    var index = 0
+    section("Now", due, index) { reminder, i ->
+      val since = local(reminder.at!!, zone)
+      ReminderCard(
+        reminder,
+        icon = R.drawable.ic_clock,
+        label = listOfNotNull(Copy.whenLabel(since, now.toLocalDate(), time = false), reminder.repeat?.let(Copy::repeatLabel)),
+        due = true,
+        trailing = { modifier -> Text("SINCE ${since.format(DateTimeFormatter.ofPattern(if (since.toLocalDate() == now.toLocalDate()) "HH:mm" else "d MMM", Locale.ENGLISH)).uppercase()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier) },
+        appear = cardStep(i),
+        onOpen = { onOpen(reminder.id) },
+        onDone = { done(listOf(reminder)) },
+      )
+    }
+    index += due.size
+    section("At a time", upcoming, index) { reminder, i ->
+      val at = local(reminder.at!!, zone)
+      ReminderCard(
+        reminder,
+        icon = R.drawable.ic_clock,
+        label = listOfNotNull(Copy.whenLabel(at, now.toLocalDate()), reminder.repeat?.let(Copy::repeatLabel)),
+        due = false,
+        trailing = { modifier -> Countdown.of(now, at)?.let { CountdownValue(it, urgent = it.unit == "min", modifier) } },
+        appear = cardStep(i),
+        onOpen = { onOpen(reminder.id) },
+        onDone = { done(listOf(reminder)) },
+      )
+    }
+    index += upcoming.size
+    // One card per place, with everything to do there: the zucca and the sweetener are one trip.
+    val groups = atPlace.groupBy { it.placeId!! }.toList()
+    if (groups.isNotEmpty()) {
+      item(key = "label-At a place") { SectionLabel("At a place", Modifier.padding(top = if (index == 0) 16.dp else 24.dp, bottom = 8.dp).animateItem()) }
+      itemsIndexed(groups, key = { _, (placeId, _) -> "place-$placeId" }) { i, (placeId, reminders) ->
+        Box(Modifier.padding(bottom = 8.dp).animateItem(fadeInSpec = tween(Motion.SHORT, easing = Motion.EaseUi), placementSpec = tween(Motion.LIST, easing = Motion.EaseUi), fadeOutSpec = tween(Motion.FADE_OUT))) {
+          PlaceCard(placeId, data.place(placeId)?.name.orEmpty(), reminders, cardStep(index + i), onDone = done, onOpenPlace = { onOpenPlace(placeId) })
+        }
+      }
     }
   }
 }
@@ -302,7 +260,8 @@ private fun fractionLeft(now: LocalDateTime, at: LocalDateTime): Float {
 
 private fun LazyListScope.section(title: String, reminders: List<Reminder>, firstIndex: Int, card: @Composable (Reminder, Int) -> Unit) {
   if (reminders.isEmpty()) return
-  item(key = "label-$title") { SectionLabel(title, Modifier.padding(top = 24.dp, bottom = 8.dp).animateItem()) }
+  // The first section sits closer to the compass above it.
+  item(key = "label-$title") { SectionLabel(title, Modifier.padding(top = if (firstIndex == 0) 16.dp else 24.dp, bottom = 8.dp).animateItem()) }
   items(reminders, key = { it.id }) {
     Box(
       Modifier.padding(bottom = 8.dp)
@@ -320,11 +279,11 @@ private fun Hero(now: LocalDateTime, tally: String?, line: String, arrival: List
     // Muted, so the name is the one warm thing at the top; only deadlines take the accent.
     CardLabel(lead = listOf(now.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)).uppercase()), state = tally?.uppercase(), modifier = Modifier.rise(arrival[0]))
     Spacer(Modifier.height(18.dp))
-    val display = MaterialTheme.typography.displaySmall.copy(fontSize = 48.sp, lineHeight = 50.sp, letterSpacing = (-1).sp)
+    val display = MaterialTheme.typography.displaySmall.copy(fontSize = 38.sp, lineHeight = 42.sp, letterSpacing = (-0.8).sp)
     Text("Don't forget,", style = display, textAlign = TextAlign.Center, modifier = Modifier.rise(arrival[0], 16.dp))
     RevealText(
       "$name.",
-      style = display.copy(fontSize = 56.sp, lineHeight = 60.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium),
+      style = display.copy(fontSize = 44.sp, lineHeight = 48.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium),
       color = MaterialTheme.colorScheme.primary,
       progress = { arrival[3].value },
     )
@@ -338,15 +297,16 @@ private fun Hero(now: LocalDateTime, tally: String?, line: String, arrival: List
 @Composable
 private fun BeaconCenter(due: Int, countdown: Countdown?) {
   val colors = MaterialTheme.colorScheme
-  AnimatedContent(targetState = Triple(due > 0, countdown != null, countdown?.unit), transitionSpec = { fadeThrough() }, label = "beacon centre") { (isDue, hasCountdown, _) ->
+  // Drawn from its own target, so the leaving state never shows the new values ("0 DUE").
+  AnimatedContent(targetState = due to countdown, contentKey = { (d, c) -> Triple(d > 0, c != null, c?.unit) }, transitionSpec = { fadeThrough() }, label = "beacon centre") { (due, countdown) ->
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
       when {
-        isDue -> {
-          Text(due.toString(), style = NumeralsLarge, color = colors.primary)
+        due > 0 -> {
+          Text(due.toString(), style = Numerals, color = colors.primary)
           Text("DUE", style = MaterialTheme.typography.labelSmall, color = colors.primary)
         }
-        hasCountdown && countdown != null -> {
-          RollingNumber(countdown.value, NumeralsLarge, colors.onSurface)
+        countdown != null -> {
+          RollingNumber(countdown.value, Numerals, colors.onSurface)
           Text(countdown.unit.uppercase(), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
         // Idle: nothing over the rose, the compass is the picture.
@@ -361,20 +321,21 @@ private fun BeaconCenter(due: Int, countdown: Countdown?) {
  * A tap anywhere else on the card (the label, the margins) opens the place's page; the chevron says so.
  */
 @Composable
-private fun PlaceCard(placeId: Int, place: String, reminders: List<Reminder>, appear: Animatable<Float, AnimationVector1D>?, onDone: (Reminder) -> Unit, onAllDone: () -> Unit, onOpenPlace: () -> Unit) {
+private fun PlaceCard(placeId: Int, place: String, reminders: List<Reminder>, appear: Animatable<Float, AnimationVector1D>?, onDone: (List<Reminder>) -> Unit, onOpenPlace: () -> Unit) {
   val focus = LocalFocusManager.current
   var fieldOpen by remember { mutableStateOf(false) }
   // While a line is being typed, a tap on the card only closes it (and keeps what was typed).
   PressCard(onClick = { if (fieldOpen) focus.clearFocus() else onOpenPlace() }, onClickLabel = "Open $place", appear = { appear?.value ?: 1f }) {
     Column(Modifier.animateContentSize(tween(Motion.LIST, easing = Motion.EaseUi))) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        LineIcon(R.drawable.ic_pin)
+        // Muted: the accent is for what's due and for actions, so a due card stands out.
+        LineIcon(R.drawable.ic_pin, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(10.dp))
         CardLabel(lead = listOf(place.uppercase()), trail = listOfNotNull("${reminders.size} THINGS".takeIf { reminders.size > 1 }), maxLines = 1, modifier = Modifier.weight(1f))
         LineIcon(R.drawable.ic_chevron, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       Spacer(Modifier.height(8.dp))
-      PlaceChecklist(placeId, place, reminders, onDone, onAllDone, onFieldOpen = { fieldOpen = it })
+      PlaceChecklist(placeId, place, reminders, onDone, onFieldOpen = { fieldOpen = it })
     }
   }
 }
@@ -384,7 +345,8 @@ private fun PlaceCard(placeId: Int, place: String, reminders: List<Reminder>, ap
 private fun CountdownValue(countdown: Countdown, urgent: Boolean, modifier: Modifier = Modifier) {
   val color = if (urgent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
   Row(modifier.clearAndSetSemantics { contentDescription = "In ${countdown.value} ${countdown.unit}" }) {
-    RollingNumber(countdown.value, NumeralsLarge, color, Modifier.alignByBaseline())
+    // Medium unless urgent: semibold sans outweighs the serif title above it.
+    RollingNumber(countdown.value, if (urgent) NumeralsSmall else NumeralsSmall.copy(fontWeight = FontWeight.Medium), color, Modifier.alignByBaseline())
     Spacer(Modifier.width(4.dp))
     Text(countdown.unit.uppercase(), style = MaterialTheme.typography.labelSmall, color = if (urgent) color else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
   }
@@ -406,14 +368,15 @@ private fun ReminderCard(reminder: Reminder, icon: Int, label: List<String>, due
   LaunchedEffect(due) { warmth.animateTo(if (due) 1f else 0f, tween(480, easing = Motion.EaseUi)) }
   PressCard(onClick = onOpen, onClickLabel = "Edit", warmth = { warmth.value }, appear = { appear?.value ?: 1f }) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-      LineIcon(icon)
+      // The accent only when due, as the card's warmth.
+      LineIcon(icon, tint = if (due) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
       Spacer(Modifier.width(10.dp))
       // DUE first when it's there: at a large font size the end of the line is what gets cut.
       if (due) CardLabel(state = "DUE", trail = label.map { it.uppercase() }, maxLines = 1, modifier = Modifier.weight(1f))
       else CardLabel(lead = label.map { it.uppercase() }, maxLines = 1, modifier = Modifier.weight(1f))
     }
-    Spacer(Modifier.height(14.dp))
-    Text(reminder.text, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    Spacer(Modifier.height(10.dp))
+    Text(reminder.text, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
     Spacer(Modifier.height(12.dp))
     Row {
       TextAction(
@@ -423,8 +386,12 @@ private fun ReminderCard(reminder: Reminder, icon: Int, label: List<String>, due
           busy = true
           haptics.performHapticFeedback(HapticFeedbackType.Confirm)
           scope.launch {
-            if (!reduced) warmth.animateTo(1f, tween(360, easing = Motion.EaseEntrance))
-            onDone()
+            // Scrolled away before the animation ends, the card takes it with it: it's done all the same.
+            try {
+              if (!reduced) warmth.animateTo(1f, tween(360, easing = Motion.EaseEntrance))
+            } finally {
+              onDone()
+            }
             // Still here: it repeats, and cools down while its countdown rolls to the next date.
             warmth.animateTo(0f, tween(480, easing = Motion.EaseUi))
             busy = false

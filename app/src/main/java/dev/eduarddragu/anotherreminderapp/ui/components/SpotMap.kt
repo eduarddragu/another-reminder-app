@@ -70,7 +70,7 @@ fun SpotMap(spots: List<Spot>, modifier: Modifier = Modifier) {
         drawImage(image, dstOffset = IntOffset((origin.x + tile.x * tilePx).roundToInt(), (origin.y + tile.y * tilePx).roundToInt()), dstSize = IntSize(side, side), colorFilter = filter, filterQuality = FilterQuality.Medium)
       }
       // A wash of the card's color, so the map sits behind the spots instead of competing with them.
-      drawRect(colors.surfaceContainerLow.copy(alpha = if (tiles.isEmpty()) 1f else 0.35f))
+      drawRect(colors.surfaceContainerLow.copy(alpha = if (tiles.isEmpty()) 1f else 0.45f))
       val ring = Stroke(1.5.dp.toPx())
       spots.forEach { spot ->
         val c = origin + Offset((Mercator.x(spot.lng, frame.zoom) * tilePx).toFloat(), (Mercator.y(spot.lat, frame.zoom) * tilePx).toFloat())
@@ -83,13 +83,13 @@ fun SpotMap(spots: List<Spot>, modifier: Modifier = Modifier) {
   }
 }
 
-// Luminance only, slightly lifted, so the map reads as paper.
+// Luminance only, lifted and toned sepia, so the map looks printed on the app's paper.
 private val GREY =
   ColorMatrix(
     floatArrayOf(
-      0.25f, 0.5f, 0.1f, 0f, 30f,
-      0.25f, 0.5f, 0.1f, 0f, 28f,
-      0.25f, 0.5f, 0.1f, 0f, 24f,
+      0.27f, 0.54f, 0.11f, 0f, 34f,
+      0.25f, 0.50f, 0.10f, 0f, 26f,
+      0.21f, 0.43f, 0.08f, 0f, 14f,
       0f, 0f, 0f, 1f, 0f,
     )
   )

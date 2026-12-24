@@ -86,7 +86,11 @@ class SystemReceiver : BroadcastReceiver() {
     prefs.edit { putBoolean(KEY_LOCATION_ON, locationOn) }
     if (intent.action != ACTION_RESYNC) Alarms.sync(context, Data(), data)
     // A new clock or time zone: the nudges' evening and night hours are local, so only the alarms move.
-    if (intent.action == Intent.ACTION_TIMEZONE_CHANGED || intent.action == Intent.ACTION_TIME_CHANGED) return
+    // Location seen coming back here is left for the hourly check, which would no longer notice it.
+    if (intent.action == Intent.ACTION_TIMEZONE_CHANGED || intent.action == Intent.ACTION_TIME_CHANGED) {
+      if (cameBack) PlaceWatch.markNeeded(context)
+      return
+    }
     if (intent.action == ACTION_RESYNC && !cameBack && !PlaceWatch.needsResync(context)) return
     // Held open until Play services answers: a cached process can be frozen before the callback runs.
     val pending = goAsync()

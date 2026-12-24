@@ -36,6 +36,8 @@ data class Reminder(
   val repeat: Repeat? = null,
   /** When the last notification about it went out (heads-up, due or a late nudge): [Nudges.next] goes on from there. */
   val lastNudge: Long? = null,
+  /** The date a repeat counts from (null: [at]): [at] itself may be shortened, the 31st to a 28 February. */
+  val first: Long? = null,
 )
 
 /** Every [count] [unit]s: every 2 weeks, every 5 days, every year. */
@@ -81,17 +83,38 @@ data class Data(val places: List<Place> = emptyList(), val reminders: List<Remin
   /** Places in the order of [ids] (the order dragged on the places list); any not named keep their place at the end. */
   fun reorderPlaces(ids: List<Int>) = copy(places = ids.mapNotNull(::place) + places.filter { it.id !in ids })
 
-  /** Undo: [before] as it was, except reminders whose place was deleted since: they could never fire. */
-  fun restore(before: List<Reminder>) = before.filter { it.placeId == null || place(it.placeId) != null }.fold(this) { acc, r -> acc.upsert(r) }
+  /**
+   * Undo: [before] as it was, except reminders whose place was deleted since: they could never fire. Sorted by
+   * id, the order they were added in, so each goes back to its line on the list and not to the end.
+   */
+  fun restore(before: List<Reminder>) =
+    before.filter { it.placeId == null || place(it.placeId) != null }.fold(this) { acc, r -> acc.upsert(r) }.let { d -> d.copy(reminders = d.reminders.sortedBy { it.id }) }
 
   fun removeReminder(id: Int) = copy(reminders = reminders.filter { it.id != id })
+
+  /**
+   * Which of [ids] still have the time a notification showed ([ats], null at a place): a repeating one that has
+   * moved on was done by an earlier tap, and a second must not move it on again.
+   */
+  fun unchanged(ids: List<Int>, ats: List<Long?>): List<Reminder> = ids.zip(ats).mapNotNull { (id, at) -> reminder(id)?.takeIf { it.at == at } }
 
   /** Done: a repeating reminder moves to its first date after [now] (at least one step on), anything else goes. */
   fun complete(id: Int, now: Instant, zone: ZoneId): Data {
     val reminder = reminder(id) ?: return this
     if (reminder.repeat == null || reminder.at == null) return removeReminder(id)
-    return upsert(reminder.copy(at = nextRepeat(reminder.at, reminder.repeat, maxOf(now, Instant.ofEpochMilli(reminder.at)), zone), fired = false, lastNudge = null))
+    val first = reminder.first ?: reminder.at
+    return upsert(reminder.copy(at = nextRepeat(first, reminder.repeat, maxOf(now, Instant.ofEpochMilli(reminder.at)), zone), fired = false, lastNudge = null, first = first))
   }
+}
+
+/**
+ * What a repeat counts from once a reminder is saved at [at] with [repeat]: a new date or a new repeat starts over
+ * from [at]; a new time of day keeps the date it counted from, or a 31st edited in February would stay on the 28th.
+ */
+fun repeatsFrom(existing: Reminder?, at: Long, repeat: Repeat, zone: ZoneId): Long {
+  fun local(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone)
+  if (existing?.at == null || existing.repeat != repeat || local(existing.at).toLocalDate() != local(at).toLocalDate()) return at
+  return local(existing.first ?: existing.at).with(local(at).toLocalTime()).toInstant().toEpochMilli()
 }
 
 /**

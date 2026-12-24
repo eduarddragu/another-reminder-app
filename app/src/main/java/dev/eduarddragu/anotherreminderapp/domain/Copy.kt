@@ -8,7 +8,7 @@ import java.util.Locale
 
 /** What the notifications and labels say. */
 object Copy {
-  // Warm, never bossy: a note from past you, handed over at the right moment.
+  // Warm, never bossy: a note from past you, handed over at the right moment. One narrator: past you, never the app.
   private val AT_PLACE =
     listOf(
       "You're at %s. Past you left you this:",
@@ -16,14 +16,14 @@ object Copy {
       "Nice timing. At %s you meant to:",
       "While you're at %s, a small favour to yourself:",
       "You made it to %s. Here's your note:",
-      "%s, at last. Glad I caught you:",
+      "%s, at last. You left yourself this:",
     )
   private val AT_TIME =
     listOf(
-      "Right on time. You asked me to say:",
+      "Right on time. You asked for this:",
       "A kind nudge from past you:",
       "Here's the reminder you set for yourself:",
-      "Future you will thank you for this one:",
+      "Past you wrote this down for now:",
       "Gentle reminder, as promised:",
     )
   private val AGAIN = listOf("Back again, as agreed:", "Your regular reminder:", "Here it is again, right on cue:")
@@ -44,7 +44,7 @@ object Copy {
     }
 
   private val WEEK_BEFORE = listOf("One week to go, just so you know:", "Next week, this one. Plenty of time:")
-  private val DAY_BEFORE = listOf("Tomorrow, this one. Get ready:", "Heads up for tomorrow:", "A little preview of tomorrow:")
+  private val DAY_BEFORE = listOf("Tomorrow, this one. No surprises:", "Heads up for tomorrow:", "A little preview of tomorrow:")
   private val LATER_TODAY = listOf("Still on your list:", "A gentle second nudge:", "In case it slipped by:")
   private val YESTERDAY = listOf("This was for yesterday. Still on?", "Yesterday's, still waiting for you:")
 
@@ -58,7 +58,7 @@ object Copy {
         when (nudge.daysLate) {
           0 -> pick(LATER_TODAY, seed)
           1 -> pick(YESTERDAY, seed)
-          else -> "Waiting for you for ${nudge.daysLate} days now:"
+          else -> "${nudge.daysLate} days on, still yours:"
         }
     }
 
@@ -98,8 +98,11 @@ object Copy {
     return if (repeat.count == 1) "Every ${unit.removeSuffix("s")}" else "Every ${repeat.count} $unit"
   }
 
-  /** "TODAY · 18:30", "TOMORROW · 09:00", "FRI 10 OCT · 18:30", "1 JUN 2027 · 09:00" (labels are mono capitals). */
-  fun whenLabel(at: LocalDateTime, today: LocalDate): String {
+  /**
+   * "TODAY · 18:30", "TOMORROW · 09:00", "FRI 10 OCT · 18:30", "1 JUN 2027 · 09:00" (labels are mono capitals).
+   * Without [time] just the day: a due card says the time once, in its "SINCE".
+   */
+  fun whenLabel(at: LocalDateTime, today: LocalDate, time: Boolean = true): String {
     val day =
       when (at.toLocalDate()) {
         today -> "Today"
@@ -107,7 +110,7 @@ object Copy {
         today.minusDays(1) -> "Yesterday"
         else -> at.format(if (at.year == today.year) DATE else DATE_YEAR)
       }
-    return "$day · ${at.format(TIME)}".uppercase(Locale.ENGLISH)
+    return (if (time) "$day · ${at.format(TIME)}" else day).uppercase(Locale.ENGLISH)
   }
 }
 

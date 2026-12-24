@@ -27,6 +27,8 @@ object Notifications {
   const val ACTION_UNDO = "dev.eduarddragu.anotherreminderapp.UNDO"
   const val EXTRA_BEFORE = "before"
   const val EXTRA_IDS = "ids"
+  const val EXTRA_ATS = "ats"
+  const val EXTRA_PLACE = "place_id"
 
   fun createChannel(context: Context) =
     context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH))
@@ -41,7 +43,7 @@ object Notifications {
   fun show(context: Context, reminder: Reminder, title: String, subText: String?) {
     if (!enabled(context)) return
     val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-    val done = doneIntent(context, reminder.id, listOf(reminder.id))
+    val done = doneIntent(context, reminder.id, listOf(reminder))
     val notification =
       NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(R.drawable.ic_clock)
@@ -66,7 +68,8 @@ object Notifications {
    */
   fun showPlace(context: Context, place: Place, reminders: List<Reminder>, title: String) {
     if (!enabled(context) || reminders.isEmpty()) return
-    val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    // Straight to the place's page, where its list is the first thing: on Home it can sit below the dates.
+    val open = PendingIntent.getActivity(context, place.id, Intent(context, MainActivity::class.java).putExtra(EXTRA_PLACE, place.id), PendingIntent.FLAG_IMMUTABLE)
     val text = Copy.placeItems(reminders.map { it.text })
     val notification =
       NotificationCompat.Builder(context, CHANNEL)
@@ -78,18 +81,25 @@ object Notifications {
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
         .setContentIntent(open)
         .setAutoCancel(true)
-        .addAction(0, if (reminders.size == 1) "Done" else "All done", doneIntent(context, place.id, reminders.map { it.id }))
+        .addAction(0, if (reminders.size == 1) "Done" else "All done", doneIntent(context, place.id, reminders))
         .build()
     @Suppress("MissingPermission") // checked by enabled()
     NotificationManagerCompat.from(context).notify(place.id, notification)
   }
 
-  /** Done for [ids], from the notification [notificationId]. */
-  private fun doneIntent(context: Context, notificationId: Int, ids: List<Int>): PendingIntent =
+  /**
+   * Done for [reminders], from the notification [notificationId]. Each one's time rides along: a second tap
+   * would otherwise move a repeating reminder on twice.
+   */
+  private fun doneIntent(context: Context, notificationId: Int, reminders: List<Reminder>): PendingIntent =
     PendingIntent.getBroadcast(
       context,
       notificationId,
-      Intent(context, DoneReceiver::class.java).setAction(ACTION_DONE).putExtra(Alarms.EXTRA_ID, notificationId).putExtra(EXTRA_IDS, ids.toIntArray()),
+      Intent(context, DoneReceiver::class.java)
+        .setAction(ACTION_DONE)
+        .putExtra(Alarms.EXTRA_ID, notificationId)
+        .putExtra(EXTRA_IDS, reminders.map { it.id }.toIntArray())
+        .putExtra(EXTRA_ATS, reminders.map { it.at ?: 0L }.toLongArray()),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -131,13 +141,16 @@ class DoneReceiver : BroadcastReceiver() {
     if (intent.action == Notifications.ACTION_UNDO) {
       Notifications.cancel(context, notificationId)
       val before = intent.getStringExtra(Notifications.EXTRA_BEFORE)?.let { runCatching { Json.decodeFromString(ListSerializer(Reminder.serializer()), it) }.getOrNull() } ?: return
+      // Fences put back here aren't waited for (the broadcast ends first): flagged, so the next check makes sure.
+      if (before.any { it.placeId != null }) PlaceWatch.markNeeded(context)
       Store.update(context) { it.restore(before) }
       return
     }
     val ids = intent.getIntArrayExtra(Notifications.EXTRA_IDS)?.toList() ?: return
-    val before = ids.mapNotNull(Store.data.value::reminder)
+    val ats = intent.getLongArrayExtra(Notifications.EXTRA_ATS)?.map { at -> at.takeIf { it != 0L } } ?: return
+    val before = Store.data.value.unchanged(ids, ats)
     if (before.isEmpty()) return Notifications.cancel(context, notificationId)
-    Store.update(context) { d -> ids.fold(d) { acc, id -> acc.complete(id, Instant.now(), ZoneId.systemDefault()) } }
+    Store.update(context) { d -> before.fold(d) { acc, r -> acc.complete(r.id, Instant.now(), ZoneId.systemDefault()) } }
     Notifications.showDone(context, notificationId, before, before.singleOrNull()?.let { Store.data.value.reminder(it.id)?.at })
   }
 }
