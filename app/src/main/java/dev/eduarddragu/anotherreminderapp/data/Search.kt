@@ -63,7 +63,8 @@ object Search {
   /** One Nominatim call, at most one a second ([gate]); null when it or [read] fails. */
   private suspend fun <T> get(path: String, read: (String) -> T): T? =
     gate.withLock {
-      delay((last + 1_100 - System.currentTimeMillis()).coerceAtLeast(0))
+      // Never more than the gap itself: a phone clock set back would otherwise hold every search for as long.
+      delay((last + 1_100 - System.currentTimeMillis()).coerceIn(0, 1_100))
       last = System.currentTimeMillis()
       withContext(Dispatchers.IO) {
         runCatching {

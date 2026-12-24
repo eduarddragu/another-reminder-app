@@ -53,7 +53,7 @@ import kotlinx.coroutines.delay
  * its own 30 fps layer; with animations off it all stands still.
  */
 @Composable
-fun Beacon(fraction: Float?, due: Boolean, busyCentre: Boolean, description: String, appear: () -> Float, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun Beacon(fraction: Float?, due: Boolean, busyCentre: Boolean, urgent: Boolean, description: String, appear: () -> Float, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   val colors = MaterialTheme.colorScheme
   val reduced = rememberReducedMotion()
   val target = if (due) 1f else fraction ?: 0f
@@ -74,7 +74,7 @@ fun Beacon(fraction: Float?, due: Boolean, busyCentre: Boolean, description: Str
   }
   // The rose spins in once, settling on north like a needle let go.
   LaunchedEffect(Unit) { if (!reduced) spin.animateTo(0f, tween(1_600, delayMillis = 150, easing = Motion.EaseEntrance)) }
-  val loop = rememberLoop(!reduced)
+  val loop = rememberLoop(!reduced, urgent)
   val roseAlpha = if (busyCentre) 0.22f else 1f
 
   val measurer = rememberTextMeasurer()
@@ -82,9 +82,10 @@ fun Beacon(fraction: Float?, due: Boolean, busyCentre: Boolean, description: Str
   val ink = colors.onSurface
   val muted = colors.onSurfaceVariant
   val accent = colors.primary
-  Box(modifier.size(168.dp).clearAndSetSemantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+  // Room for the pulse: the 54dp rim plus 16dp of travel and its stroke.
+  Box(modifier.size(148.dp).clearAndSetSemantics { contentDescription = description }, contentAlignment = Alignment.Center) {
     Spacer(
-      Modifier.size(168.dp)
+      Modifier.size(148.dp)
         .graphicsLayer { alpha = appear() }
         .preferredFrameRate(30f)
         .drawWithCache {
@@ -94,7 +95,7 @@ fun Beacon(fraction: Float?, due: Boolean, busyCentre: Boolean, description: Str
             val c = center
             // The pulse: one ring leaving the rim and fading, every few seconds.
             val p = loop.pulse.value
-            if (p >= 0f) drawCircle(accent.copy(alpha = 0.45f * (1f - p) * (1f - p)), rim + p * 22.dp.toPx(), c, style = Stroke(1.5.dp.toPx() * (1f - p * 0.5f)))
+            if (p >= 0f) drawCircle(accent.copy(alpha = loop.peak * (1f - p) * (1f - p)), rim + p * 16.dp.toPx(), c, style = Stroke(1.5.dp.toPx() * (1f - p * 0.5f)))
             // The rim: the accent edge, faint where the countdown has drained, solid where it's left.
             drawCircle(accent.copy(alpha = 0.35f), rim, c, style = Stroke(1.5.dp.toPx()))
             val s = sweep.value
@@ -149,14 +150,18 @@ private fun DrawScope.rose(c: Offset, ink: Color, muted: Color, accent: Color, a
   drawCircle(ink.copy(alpha = 0.6f * alpha), 5.dp.toPx(), c, style = Stroke(1.dp.toPx()))
 }
 
-private class Loop(val pulse: State<Float>, val swing: State<Float>)
+private class Loop(val pulse: State<Float>, val swing: State<Float>, val peak: Float)
 
-/** The pulse (0 to 1 every 2.8 s, -1 when off) and the rose's swing (±14°, slow). */
+/**
+ * The pulse (0 to 1, -1 when off) and the rose's swing (±7°, slow, a needle settling). [urgent] (something
+ * due, or the next one within hours) beats every 2.8 s and bright; otherwise every 5.6 s and faint, so at
+ * rest it doesn't read as a monitor.
+ */
 @Composable
-private fun rememberLoop(enabled: Boolean): Loop {
-  if (!enabled) return remember { Loop(mutableFloatStateOf(-1f), mutableFloatStateOf(0f)) }
+private fun rememberLoop(enabled: Boolean, urgent: Boolean): Loop {
+  if (!enabled) return remember { Loop(mutableFloatStateOf(-1f), mutableFloatStateOf(0f), 0f) }
   val loop = rememberInfiniteTransition(label = "beacon")
-  val pulse = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(2_800, easing = LinearEasing), RepeatMode.Restart, StartOffset(1_400)), label = "pulse")
-  val swing = loop.animateFloat(-14f, 14f, infiniteRepeatable(tween(5_200, easing = Motion.EaseLoop), RepeatMode.Reverse, StartOffset(1_750)), label = "swing")
-  return remember(pulse, swing) { Loop(pulse, swing) }
+  val pulse = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(if (urgent) 2_800 else 5_600, easing = LinearEasing), RepeatMode.Restart, StartOffset(1_400)), label = "pulse")
+  val swing = loop.animateFloat(-7f, 7f, infiniteRepeatable(tween(7_000, easing = Motion.EaseLoop), RepeatMode.Reverse, StartOffset(1_750)), label = "swing")
+  return remember(pulse, swing, urgent) { Loop(pulse, swing, if (urgent) 0.45f else 0.22f) }
 }

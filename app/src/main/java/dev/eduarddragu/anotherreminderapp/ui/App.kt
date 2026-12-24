@@ -61,7 +61,7 @@ sealed interface Route {
 
 /** Four screens on a plain back stack: not enough to need a navigation library. */
 @Composable
-fun App(problems: List<Problem>, share: MapsShare?, onShareConsumed: () -> Unit) {
+fun App(problems: List<Problem>, share: MapsShare?, onShareConsumed: () -> Unit, openPlace: Int?, onPlaceOpened: () -> Unit) {
   val data by Store.data.collectAsStateWithLifecycle()
   var stack by rememberSaveable(stateSaver = Route.StackSaver) { mutableStateOf(listOf<Route>(Route.Home)) }
   var forward by remember { mutableStateOf(true) }
@@ -82,6 +82,13 @@ fun App(problems: List<Problem>, share: MapsShare?, onShareConsumed: () -> Unit)
   BackHandler(stack.size > 1, ::pop)
   // A spot shared from Google Maps goes to the place being edited, or starts a new one.
   LaunchedEffect(share) { if (share != null && stack.last() !is Route.EditPlace) push(Route.EditPlace(null)) }
+  // From a place's notification: its page, unless it's already open (or the place is gone since).
+  LaunchedEffect(openPlace) {
+    if (openPlace == null) return@LaunchedEffect
+    val route = Route.EditPlace(openPlace)
+    if (data.place(openPlace) != null && route !in stack) push(route)
+    onPlaceOpened()
+  }
 
   AnimatedContent(
     stack.last(),
@@ -94,6 +101,9 @@ fun App(problems: List<Problem>, share: MapsShare?, onShareConsumed: () -> Unit)
     },
     label = "screens",
   ) { route ->
+    // A screen sliding away keeps the data it last showed: a deleted place or reminder would otherwise flip
+    // its page to the "new" layout on the way out.
+    val data = remember(route) { mutableStateOf(data) }.also { if (route == stack.last()) it.value = data }.value
     saved.SaveableStateProvider(route.toString()) {
       when (route) {
         Route.Home -> HomeScreen(data, problems, onOpen = { push(Route.EditReminder(it)) }, onPlaces = { push(Route.Places) }, onOpenPlace = { push(Route.EditPlace(it)) })
@@ -113,7 +123,7 @@ fun App(problems: List<Problem>, share: MapsShare?, onShareConsumed: () -> Unit)
                 stack = below + Route.EditPlace(id)
               } else {
                 pop()
-                if (stack.last() is Route.EditReminder) pickedPlace = id
+                if (route.id == null && stack.last() is Route.EditReminder) pickedPlace = id
               }
             },
             onClose = ::pop,

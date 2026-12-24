@@ -11,15 +11,21 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import dev.eduarddragu.anotherreminderapp.theme.Motion
+import kotlin.math.roundToInt
 
 // Copied from the habit tracker (ui/components/WeekStrip.kt): keep the two in step.
 
@@ -30,8 +36,20 @@ import dev.eduarddragu.anotherreminderapp.theme.Motion
 @Composable
 fun RollingNumber(value: Long, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
   val digits = value.toString()
+  val measurer = rememberTextMeasurer()
+  val baseline = remember(style) { measurer.measure("0", style).firstBaseline.roundToInt() }
   // One value to a screen reader ("12"), not one digit per box ("1, 2").
-  Row(modifier.opticalStart(digits, style).clearAndSetSemantics { contentDescription = digits }) {
+  Row(
+    modifier
+      // Its own baseline, fixed: inherited from the digits, it would follow the one sliding out and the
+      // number would drop against the text it's aligned with while it rolls.
+      .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height, mapOf(FirstBaseline to baseline, LastBaseline to baseline)) { placeable.place(0, 0) }
+      }
+      .opticalStart(digits, style)
+      .clearAndSetSemantics { contentDescription = digits }
+  ) {
     digits.forEachIndexed { index, digit ->
       val fromRight = digits.length - index
       key(fromRight) {

@@ -2,6 +2,7 @@ package dev.eduarddragu.anotherreminderapp.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.isImeVisible
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBars
@@ -19,6 +21,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -28,6 +33,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /** Horizontal gutter of every screen. */
@@ -41,12 +48,23 @@ fun Modifier.gutter(): Modifier = padding(horizontal = Gutter)
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Screen(bottomBar: @Composable RowScope.() -> Unit, state: LazyListState = rememberLazyListState(), barWithKeyboard: Boolean = true, content: LazyListScope.() -> Unit) {
+fun Screen(bottomBar: @Composable RowScope.() -> Unit, state: LazyListState = rememberLazyListState(), barWithKeyboard: Boolean = true, snackbar: SnackbarHostState? = null, content: LazyListScope.() -> Unit) {
   val focus = LocalFocusManager.current
+  val bg = MaterialTheme.colorScheme.background
   // A tap on empty space takes the focus away, which closes an inline field; taps on controls are theirs.
-  Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }) {
+  Column(Modifier.fillMaxSize().background(bg).pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    LazyColumn(Modifier.weight(1f), state = state, contentPadding = PaddingValues(start = Gutter, end = Gutter, top = top + 16.dp, bottom = 16.dp), content = content)
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+      LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = Gutter, end = Gutter, top = top + 16.dp, bottom = 16.dp), content = content)
+      // Keeps the clock and icons readable when cards scroll under them.
+      Box(Modifier.fillMaxWidth().height(top + 10.dp).background(Brush.verticalGradient(0f to bg, 0.72f to bg, 1f to Color.Transparent)))
+      // Just above the bar, or the keyboard. In the theme, like a card: Material's inverted snackbar is a white slab at night.
+      // No border: Snackbar pads inside its modifier, so one there drew a second frame 12dp out; its own shadow sets it off the cards.
+      if (snackbar != null) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { data ->
+        val colors = MaterialTheme.colorScheme
+        Snackbar(data, shape = MaterialTheme.shapes.medium, containerColor = colors.surfaceContainerLow, contentColor = colors.onSurface, actionColor = colors.primary)
+      }
+    }
     // Without the bar while typing ([barWithKeyboard] false): on Home it would sit on the keyboard and
     // cover the card being written in. Editors keep it, Save is there.
     if (barWithKeyboard || !WindowInsets.isImeVisible) {

@@ -156,7 +156,7 @@ private fun Confirm(@DrawableRes icon: Int, title: String, text: String, yes: St
   AlertDialog(
     onDismissRequest = onNo,
     icon = { LineIcon(icon, size = 24.dp, tint = danger) },
-    title = { Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center) },
+    title = { Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center) },
     text = { Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
     confirmButton = { TextButton(onYes) { Text(yes, color = danger) } },
     dismissButton = { TextButton(onNo) { Text(no, color = MaterialTheme.colorScheme.onSurfaceVariant) } },

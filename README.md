@@ -12,7 +12,7 @@
 
 I'm always forgetting the grocery list in my mind that I was supposed to remember, so now I get notified whenever I'm actually at the shop. For the things that do have a date, it doesn't trust a single notification: it warns me a week before, the evening before, and then keeps asking, more and more patiently, until it's done.
 
-> Built for one Pixel, installed as a sideloaded APK. Sibling of [(Another) Habit Tracker](https://github.com/eduarddragu/another-habit-tracker), same palette, same type.
+> Built for one Pixel, installed as a sideloaded APK. Sibling of [(Another) Habit Tracker](https://github.com/eduarddragu/another-habit-tracker) and [(Another) Ledger](https://github.com/eduarddragu/another-ledger), same palette, same type.
 
 ## Screens
 
@@ -40,8 +40,8 @@ Light and dark, both native. The light ones are here.
 | When | Sounds like |
 |---|---|
 | A week before, at 10:00 | "One week to go, just so you know:" |
-| The evening before, at 20:00 | "Tomorrow, this one. Get ready:" |
-| On time | "Right on time. You asked me to say:" |
+| The evening before, at 20:00 | "Tomorrow, this one. No surprises:" |
+| On time | "Right on time. You asked for this:" |
 | Not done: after 1, 2, 4, 8, 16 hours | "Still on your list:" |
 | Then once a day, for a week | "This was for yesterday. Still on?" |
 

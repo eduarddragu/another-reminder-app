@@ -24,14 +24,18 @@ object Nudges {
   private val BACKOFF_HOURS = listOf(1L, 2L, 4L, 8L, 16L)
   private const val LATE_DAYS = 7
 
-  /** The whole sequence for a reminder at [at], in order. */
-  fun plan(at: Long, zone: ZoneId): List<Nudge> {
+  /**
+   * The whole sequence for a reminder at [at], in order. A heads-up only when the [repeat] step is longer than
+   * what it looks ahead: a weekly one would get "a week to go" just after it was done, a daily one an evening note every day.
+   */
+  fun plan(at: Long, zone: ZoneId, repeat: Repeat? = null): List<Nudge> {
     val due = Instant.ofEpochMilli(at).atZone(zone)
+    val stepDays = repeat?.let { ChronoUnit.DAYS.between(due, due.plus(it.count.toLong(), it.unit.chrono)) } ?: Long.MAX_VALUE
     val before =
       listOfNotNull(
-        Nudge(due.minusDays(7).with(HEADS_UP_WEEK).millis(), Kind.WEEK_BEFORE),
+        Nudge(due.minusDays(7).with(HEADS_UP_WEEK).millis(), Kind.WEEK_BEFORE).takeIf { stepDays > 7 },
         // The evening before, unless the reminder is itself that evening or earlier.
-        due.minusDays(1).with(HEADS_UP_DAY).takeIf { it.isBefore(due.minusHours(3)) }?.let { Nudge(it.millis(), Kind.DAY_BEFORE) },
+        due.minusDays(1).with(HEADS_UP_DAY).takeIf { stepDays > 1 && it.isBefore(due.minusHours(3)) }?.let { Nudge(it.millis(), Kind.DAY_BEFORE) },
       )
     val late =
       (BACKOFF_HOURS.map { due.plusHours(it) } + (1..LATE_DAYS).map { due.plusDays(it.toLong()) })
@@ -43,12 +47,15 @@ object Nudges {
 
   /**
    * The next notification after the last one sent. Heads-ups and late nudges whose time has gone by are
-   * skipped (after a phone was off, one catch-up is enough); the reminder itself is never skipped.
+   * skipped (after a phone was off, one catch-up is enough); the reminder itself is never skipped, but an
+   * hour or more after its time it comes as [Kind.LATE]: "Right on time" would be wrong.
    */
   fun next(reminder: Reminder, now: Long, zone: ZoneId): Nudge? {
     val at = reminder.at ?: return null
     val after = reminder.lastNudge ?: Long.MIN_VALUE
-    return plan(at, zone).firstOrNull { it.at > after && (it.at > now || (it.kind == Kind.DUE && !reminder.fired)) }
+    val nudge = plan(at, zone, reminder.repeat).firstOrNull { it.at > after && (it.at > now || (it.kind == Kind.DUE && !reminder.fired)) } ?: return null
+    if (nudge.kind != Kind.DUE || now - at < ChronoUnit.HOURS.duration.toMillis()) return nudge
+    return nudge.copy(kind = Kind.LATE, daysLate = ChronoUnit.DAYS.between(localDate(at, zone), localDate(now, zone)).toInt())
   }
 
   /** Nothing between 22:00 and 08:00: a nudge that would land there waits for the morning. */
@@ -60,6 +67,8 @@ object Nudges {
       else -> t
     }
   }
+
+  private fun localDate(millis: Long, zone: ZoneId) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
 
   private fun ZonedDateTime.millis() = toInstant().toEpochMilli()
 }
