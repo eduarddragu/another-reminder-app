@@ -1,5 +1,6 @@
 package dev.eduarddragu.anotherreminderapp.triggers
 
+import dev.eduarddragu.anotherreminderapp.domain.tomorrow
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -24,6 +25,7 @@ import kotlinx.serialization.json.Json
 object Notifications {
   private const val CHANNEL = "reminders_v1"
   const val ACTION_DONE = "dev.eduarddragu.anotherreminderapp.DONE"
+  const val ACTION_TOMORROW = "dev.eduarddragu.anotherreminderapp.TOMORROW"
   const val ACTION_UNDO = "dev.eduarddragu.anotherreminderapp.UNDO"
   const val EXTRA_BEFORE = "before"
   const val EXTRA_IDS = "ids"
@@ -37,13 +39,12 @@ object Notifications {
     context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED && NotificationManagerCompat.from(context).areNotificationsEnabled()
 
   /**
-   * A time reminder's notification (its id), with Done. Showing it again replaces it. The repeat rides
+   * A time reminder's notification (its id), with Done and, once it's due, Tomorrow. Showing it again replaces it. The repeat rides
    * along as the sub text. Place reminders have one per place: [showPlace].
    */
   fun show(context: Context, reminder: Reminder, title: String, subText: String?) {
     if (!enabled(context)) return
     val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-    val done = doneIntent(context, reminder.id, listOf(reminder))
     val notification =
       NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(R.drawable.ic_clock)
@@ -56,7 +57,9 @@ object Notifications {
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
         .setContentIntent(open)
         .setAutoCancel(true)
-        .addAction(0, "Done", done)
+        .addAction(0, "Done", actionIntent(context, ACTION_DONE, reminder.id, listOf(reminder)))
+        // Not on a heads-up: it would bring the reminder forward.
+        .apply { if (reminder.at != null && reminder.at <= System.currentTimeMillis()) addAction(0, "Tomorrow", actionIntent(context, ACTION_TOMORROW, reminder.id, listOf(reminder))) }
         .build()
     @Suppress("MissingPermission") // checked by enabled()
     NotificationManagerCompat.from(context).notify(reminder.id, notification)
@@ -81,22 +84,22 @@ object Notifications {
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
         .setContentIntent(open)
         .setAutoCancel(true)
-        .addAction(0, if (reminders.size == 1) "Done" else "All done", doneIntent(context, place.id, reminders))
+        .addAction(0, if (reminders.size == 1) "Done" else "All done", actionIntent(context, ACTION_DONE, place.id, reminders))
         .build()
     @Suppress("MissingPermission") // checked by enabled()
     NotificationManagerCompat.from(context).notify(place.id, notification)
   }
 
   /**
-   * Done for [reminders], from the notification [notificationId]. Each one's time rides along: a second tap
+   * [action] (Done, Tomorrow) for [reminders], from the notification [notificationId]. Each one's time rides along: a second tap
    * would otherwise move a repeating reminder on twice.
    */
-  private fun doneIntent(context: Context, notificationId: Int, reminders: List<Reminder>): PendingIntent =
+  private fun actionIntent(context: Context, action: String, notificationId: Int, reminders: List<Reminder>): PendingIntent =
     PendingIntent.getBroadcast(
       context,
       notificationId,
       Intent(context, DoneReceiver::class.java)
-        .setAction(ACTION_DONE)
+        .setAction(action)
         .putExtra(Alarms.EXTRA_ID, notificationId)
         .putExtra(EXTRA_IDS, reminders.map { it.id }.toIntArray())
         .putExtra(EXTRA_ATS, reminders.map { it.at ?: 0L }.toLongArray()),
@@ -104,10 +107,10 @@ object Notifications {
     )
 
   /**
-   * After Done from a notification: a quiet "Done." in its place for 10 seconds, with Undo, which puts
+   * After Done or Tomorrow from a notification: a quiet [title] in its place for 10 seconds, with Undo, which puts
    * [before] (the reminders as they were) back. A pocket tap shouldn't lose anything for good.
    */
-  fun showDone(context: Context, notificationId: Int, before: List<Reminder>, back: Long?) {
+  fun showDone(context: Context, notificationId: Int, before: List<Reminder>, title: String) {
     if (!enabled(context) || before.isEmpty()) return
     val undo =
       PendingIntent.getBroadcast(
@@ -116,7 +119,6 @@ object Notifications {
         Intent(context, DoneReceiver::class.java).setAction(ACTION_UNDO).putExtra(Alarms.EXTRA_ID, notificationId).putExtra(EXTRA_BEFORE, Json.encodeToString(ListSerializer(Reminder.serializer()), before)),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
       )
-    val title = back?.let { Copy.backOn(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDateTime()) } ?: if (before.size > 1) "All done. Nicely." else "Done."
     val notification =
       NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(R.drawable.ic_check)
@@ -150,7 +152,14 @@ class DoneReceiver : BroadcastReceiver() {
     val ats = intent.getLongArrayExtra(Notifications.EXTRA_ATS)?.map { at -> at.takeIf { it != 0L } } ?: return
     val before = Store.data.value.unchanged(ids, ats)
     if (before.isEmpty()) return Notifications.cancel(context, notificationId)
-    Store.update(context) { d -> before.fold(d) { acc, r -> acc.complete(r.id, Instant.now(), ZoneId.systemDefault()) } }
-    Notifications.showDone(context, notificationId, before, before.singleOrNull()?.let { Store.data.value.reminder(it.id)?.at })
+    val now = Instant.now()
+    val zone = ZoneId.systemDefault()
+    if (intent.action == Notifications.ACTION_TOMORROW) {
+      Store.update(context) { d -> before.fold(d) { acc, r -> acc.upsert(r.tomorrow(now, zone)) } }
+      return Notifications.showDone(context, notificationId, before, Copy.TOMORROW)
+    }
+    Store.update(context) { d -> before.fold(d) { acc, r -> acc.complete(r.id, now, zone) } }
+    val back = before.singleOrNull()?.let { Store.data.value.reminder(it.id)?.at }
+    Notifications.showDone(context, notificationId, before, back?.let { Copy.backOn(Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime()) } ?: if (before.size > 1) "All done. Nicely." else "Done.")
   }
 }

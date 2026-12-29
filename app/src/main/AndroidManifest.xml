@@ -36,8 +36,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Google Maps' Share: becomes a spot. One task (singleTask), so a share lands in the place being edited. -->
-            <intent-filter android:label="Add as a place">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+            <!-- A text shared from any app becomes a reminder; Google Maps' Share becomes a spot. One task (singleTask), so a share lands in the place being edited. -->
+            <intent-filter android:label="Remember this">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />

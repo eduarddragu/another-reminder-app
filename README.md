@@ -20,9 +20,9 @@ Light and dark, both native. The light ones are here.
 
 <p align="center">
   <img src="docs/assets/screenshots/home.png" width="150" alt="Home: the greeting, the compass counting down, what's due now">
-  <img src="docs/assets/screenshots/lists.png" width="150" alt="Home further down: dates with their countdown, and one list per place">
+  <img src="docs/assets/screenshots/lists.png" width="150" alt="Home further down: one card per day with its countdown, and one list per place">
   <img src="docs/assets/screenshots/place.png" width="150" alt="A place: its list, its spots on the map">
-  <img src="docs/assets/screenshots/editor.png" width="150" alt="A yearly reminder: date, repeat and the notification it will send">
+  <img src="docs/assets/screenshots/editor.png" width="150" alt="A yearly reminder: its date, its repeat and what to remember">
   <img src="docs/assets/screenshots/places.png" width="150" alt="The places, each with a small map of its spots">
 </p>
 <p align="center"><sub>Home · Dates and lists · A place · Every June · Places</sub></p>
@@ -45,9 +45,11 @@ Light and dark, both native. The light ones are here.
 | Not done: after 1, 2, 4, 8, 16 hours | "Still on your list:" |
 | Then once a day, for a week | "This was for yesterday. Still on?" |
 
-Nothing between 22:00 and 08:00. Done from the notification can be undone for ten seconds.
+Nothing between 22:00 and 08:00. Not today? "Tomorrow" moves it a day on. Done and Tomorrow from the notification can be undone for ten seconds.
 
-**Opens on a compass.** Home says what's next ("Call the dentist, in 3 days.") around an old compass whose rim counts down to the next date. Under it: what's due, what's coming, and one card per shop.
+**Starts from anywhere.** I share a text from any app and it becomes a reminder, or hold the app's icon to go straight to a new one.
+
+**Opens on a compass.** Home is an old compass whose rim counts down to the next date. Under it: what's due, what's coming, one card per day with its hours in order, and one card per shop.
 
 ## Under the hood
 

@@ -1,5 +1,18 @@
 package dev.eduarddragu.anotherreminderapp.ui
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import dev.eduarddragu.anotherreminderapp.ui.components.touchTarget
+import dev.eduarddragu.anotherreminderapp.ui.components.labelStyle
+import dev.eduarddragu.anotherreminderapp.ui.components.captionStyle
+import dev.eduarddragu.anotherreminderapp.ui.components.Tile
+import dev.eduarddragu.anotherreminderapp.ui.components.accentFill
+import dev.eduarddragu.anotherreminderapp.ui.components.Section
 import android.Manifest
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -61,6 +74,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -105,7 +119,6 @@ import androidx.compose.ui.text.input.ImeAction
 import dev.eduarddragu.anotherreminderapp.ui.components.Field
 import dev.eduarddragu.anotherreminderapp.ui.components.ScreenTitle
 import dev.eduarddragu.anotherreminderapp.ui.components.Screen
-import dev.eduarddragu.anotherreminderapp.ui.components.SectionLabel
 import dev.eduarddragu.anotherreminderapp.ui.components.TextAction
 
 @Composable
@@ -146,8 +159,9 @@ fun PlacesScreen(data: Data, onOpen: (Int?) -> Unit) {
     }
   }
 
-  Screen(bottomBar = { Button({ onOpen(null) }, shape = MaterialTheme.shapes.medium, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { ButtonLabel(R.drawable.ic_plus, "New place") } }, state = list) {
-    item { ScreenTitle("Places", "Where it counts.", Modifier.padding(bottom = 24.dp).rise(arrival[0], 16.dp)) }
+  val (accent, onAccent) = accentFill()
+  Screen(bottomBar = { Button({ onOpen(null) }, shape = MaterialTheme.shapes.medium, colors = ButtonDefaults.buttonColors(accent, onAccent), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { ButtonLabel(R.drawable.ic_plus, "New place") } }, state = list) {
+    item { ScreenTitle("Places", Modifier.padding(bottom = 24.dp).rise(arrival[0], 16.dp)) }
     if (data.places.isEmpty()) item { Text("No places yet. Add the supermarket first.", style = lineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.rise(arrival[1])) }
     itemsIndexed(order.mapNotNull(data::place), key = { _, place -> place.id }) { index, place ->
       val waiting = data.reminders.count { it.placeId == place.id }
@@ -195,7 +209,7 @@ fun PlacesScreen(data: Data, onOpen: (Int?) -> Unit) {
                 CardLabel(lead = listOf(spots(place.spots.size).uppercase()), state = if (waiting > 0) (if (waiting == 1) "1 REMINDER" else "$waiting REMINDERS") else null, maxLines = 1)
               }
               Spacer(Modifier.height(10.dp))
-              Text(place.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+              Text(place.name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(12.dp))
             SpotMap(place.spots, Modifier.size(72.dp).clip(MaterialTheme.shapes.medium))
@@ -206,7 +220,7 @@ fun PlacesScreen(data: Data, onOpen: (Int?) -> Unit) {
     if (data.places.isNotEmpty()) {
       item {
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          if (data.places.size > 1) Text("Hold a card to move it. Home lists place reminders in this order.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          if (data.places.size > 1) Text("Hold a card to move it. Home lists place reminders in this order.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           OsmCredit()
         }
       }
@@ -217,13 +231,7 @@ fun PlacesScreen(data: Data, onOpen: (Int?) -> Unit) {
 /** OpenStreetMap's licence asks for this wherever its tiles show. */
 @Composable
 private fun OsmCredit(modifier: Modifier = Modifier) =
-  Text(
-    "MAPS © OPENSTREETMAP CONTRIBUTORS",
-    style = MaterialTheme.typography.labelSmall,
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-    // On the map it sits on a scrap of the card, so the streets don't run through it.
-    modifier = modifier.clip(MaterialTheme.shapes.extraSmall).background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.85f)).padding(horizontal = 6.dp, vertical = 2.dp),
-  )
+  Text("MAPS © OPENSTREETMAP CONTRIBUTORS", style = captionStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 
 private fun spots(n: Int) = if (n == 1) "1 spot" else "$n spots"
 
@@ -369,107 +377,100 @@ fun PlaceEditor(data: Data, id: Int?, incoming: MapsShare?, onIncomingConsumed: 
 
   @Composable
   fun FindCard(label: String, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      SectionLabel(label)
-      Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface)) {
-        Column(Modifier.padding(20.dp).animateContentSize(tween(Motion.LIST, easing = Motion.EaseUi)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Field(
-            shownQuery,
-            {
-              query = it
-              queryEdited = true
-              results = emptyList()
-            },
-            "Search a shop or an address",
-            Modifier.fillMaxWidth(),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { submit() }),
-            supportingText = { Text(if (parsed != null) "That's a position. No search needed." else "Like \u201cEsselunga viale Piave\u201d. A Maps link or coordinates work too.") },
-          )
-          if (parsed != null) TextAction("Add these coordinates", { add(parsed); query = ""; queryEdited = true }, vertical = 0.dp, icon = R.drawable.ic_plus)
-          else TextAction(
-            if (searching) "Searching…" else "Search",
-            { submit() },
-            Modifier.graphicsLayer { alpha = if (searching) pulse.value else 1f },
-            enabled = shownQuery.isNotBlank() && !searching,
-            vertical = 0.dp,
-            icon = R.drawable.ic_search,
-          )
-          // Right under what was just tapped, where the eyes are.
-          note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
-          // The list stays after a pick, so three branches are three taps. New results scroll into view:
-          // under the keyboard and the bottom bar they'd go unseen.
-          val showResults = remember { BringIntoViewRequester() }
-          LaunchedEffect(results) { if (results.isNotEmpty()) showResults.bringIntoView() }
-          if (results.isNotEmpty()) Spacer(Modifier.height(1.dp).bringIntoViewRequester(showResults))
-          results.forEach { found ->
-            val added = spots.any { it.samePlace(found.spot) }
-            Row(
-              Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(enabled = !added, onClickLabel = "Add ${found.title} as a spot") {
-                add(found.spot.copy(label = listOf(found.title, found.address).distinct().joinToString(" · ")))
-                if (name.isBlank()) name = found.title
-              }.padding(vertical = 8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              LineIcon(R.drawable.ic_pin, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-              Spacer(Modifier.width(12.dp))
-              Column(Modifier.weight(1f)) {
-                Text(found.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(found.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-              }
-              Spacer(Modifier.width(8.dp))
-              LineIcon(if (added) R.drawable.ic_check else R.drawable.ic_plus, size = 20.dp)
-            }
+    Section(label, modifier.animateContentSize(tween(Motion.LIST, easing = Motion.EaseUi))) {
+      val canSearch = parsed == null && shownQuery.isNotBlank() && !searching
+      Field(
+        shownQuery,
+        {
+          query = it
+          queryEdited = true
+          results = emptyList()
+          // It was about the words before these.
+          note = null
+        },
+        "Search a shop or an address",
+        Modifier.fillMaxWidth(),
+        placeholder = "Shop, address or Maps link",
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { submit() }),
+        trailing = {
+          Box(Modifier.touchTarget(Modifier.clickable(enabled = canSearch, role = Role.Button) { submit() }.semantics { contentDescription = "Search" })) {
+            LineIcon(R.drawable.ic_search, tint = if (canSearch) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
           }
-          if (results.isNotEmpty()) OsmCredit()
-          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextAction(
-              if (locating) "Locating…" else "Where I am",
-              { if (hasFine(context)) locate() else askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
-              Modifier.graphicsLayer { alpha = if (locating) pulse.value else 1f },
-              enabled = !locating,
-              vertical = 0.dp,
-              icon = R.drawable.ic_locate,
-            )
-            Spacer(Modifier.weight(1f))
-            TextAction("Google Maps", { openInMaps(context, if (name.isBlank()) "geo:0,0" else "geo:0,0?q=${Uri.encode(name)}") }, vertical = 0.dp, icon = R.drawable.ic_map)
+        },
+      )
+      // One line under the field, whatever there is to say: how the search went comes before how to search.
+      Text(
+        if (searching) "Searching…" else note ?: if (parsed != null) "That's a position. No search needed." else "Like \u201cEsselunga viale Piave\u201d. Coordinates work too.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (note != null && !searching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 4.dp).graphicsLayer { alpha = if (searching) pulse.value else 1f },
+      )
+      if (parsed != null) TextAction("Add these coordinates", { add(parsed); query = ""; queryEdited = true }, vertical = 4.dp, icon = R.drawable.ic_plus)
+      // The list stays after a pick, so three branches are three taps. New results scroll into view:
+      // under the keyboard and the bottom bar they'd go unseen.
+      val showResults = remember { BringIntoViewRequester() }
+      LaunchedEffect(results) { if (results.isNotEmpty()) showResults.bringIntoView() }
+      if (results.isNotEmpty()) Spacer(Modifier.height(1.dp).bringIntoViewRequester(showResults))
+      results.forEach { found ->
+        val added = spots.any { it.samePlace(found.spot) }
+        Row(
+          Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(enabled = !added, onClickLabel = "Add ${found.title} as a spot") {
+            add(found.spot.copy(label = listOf(found.title, found.address).distinct().joinToString(" · ")))
+            if (name.isBlank()) name = found.title
+          }.padding(vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          LineIcon(R.drawable.ic_pin, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+          Spacer(Modifier.width(12.dp))
+          Column(Modifier.weight(1f)) {
+            Text(found.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(found.address, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
           }
-          Text("In Google Maps: tap the shop, Share, then pick this app.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Spacer(Modifier.width(8.dp))
+          LineIcon(if (added) R.drawable.ic_check else R.drawable.ic_plus, size = 20.dp)
         }
       }
+      if (results.isNotEmpty()) OsmCredit()
+      Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Tile(
+          { if (!locating) { if (hasFine(context)) locate() else askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) } },
+          Modifier.weight(1f).fillMaxHeight().graphicsLayer { alpha = if (locating) pulse.value else 1f },
+        ) { ButtonLabel(R.drawable.ic_locate, if (locating) "Locating…" else "Where I am") }
+        Tile({ openInMaps(context, if (name.isBlank()) "geo:0,0" else "geo:0,0?q=${Uri.encode(name)}") }, Modifier.weight(1f).fillMaxHeight()) { ButtonLabel(R.drawable.ic_map, "Google Maps") }
+      }
+      Text("In Google Maps: tap the shop, Share, then pick this app.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
     }
   }
 
   @Composable
   fun PlaceCard(modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      SectionLabel(if (spots.size == 1) "1 spot" else "${spots.size} spots")
+    // Another one of these, on the row that counts them; the search opens only when asked for.
+    Section(spots(spots.size), modifier, action = { if (existing != null && !findOpen) TextAction("Add another spot", { findOpen = true }, vertical = 0.dp, icon = R.drawable.ic_plus) }) {
       Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface)) {
         // The place as it sits on the ground: every spot inside its radius.
         Box(Modifier.fillMaxWidth().height(168.dp)) {
           SpotMap(spots, Modifier.fillMaxSize())
-          OsmCredit(Modifier.align(Alignment.BottomEnd).padding(horizontal = 16.dp, vertical = 10.dp))
+          // On a scrap of the card, so the streets don't run through it.
+          OsmCredit(Modifier.align(Alignment.BottomEnd).padding(horizontal = 16.dp, vertical = 10.dp).clip(MaterialTheme.shapes.extraSmall).background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.85f)).padding(horizontal = 6.dp, vertical = 2.dp))
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).animateContentSize(tween(Motion.LIST, easing = Motion.EaseUi))) {
           spots.forEachIndexed { index, spot ->
             // The number on the label's first line, as in NumberedSteps.
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-              Text("%02d".format(index + 1), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(32.dp).alignByBaseline())
+              Text("%02d".format(index + 1), style = labelStyle(), color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(32.dp).alignByBaseline())
               Column(
                 Modifier.weight(1f).alignByBaseline().clickable(onClickLabel = "Open spot ${index + 1} in Maps") {
                   openInMaps(context, "geo:${spot.lat},${spot.lng}?q=${spot.lat},${spot.lng}(${Uri.encode(spot.label.ifBlank { name.ifBlank { "Spot" } })})")
                 }
               ) {
                 Text(spot.label.ifBlank { Coordinates.format(spot) }, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (spot.label.isNotBlank()) Text(Coordinates.format(spot), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
               Spacer(Modifier.width(8.dp))
-              TextAction("Remove", { spots = spots.filterNot { it.samePlace(spot) } }, color = MaterialTheme.colorScheme.onSurfaceVariant, onClickLabel = "Remove spot ${index + 1}")
+              TextAction("Remove", { spots = spots.filterNot { it.samePlace(spot) } }, Modifier.alignByBaseline(), vertical = 0.dp, color = MaterialTheme.colorScheme.onSurfaceVariant, onClickLabel = "Remove spot ${index + 1}")
             }
           }
-          // Another one of these, right under the ones there are; the search opens only when asked for.
-          if (existing != null && !findOpen) TextAction("Add another spot", { findOpen = true }, Modifier.padding(top = 4.dp, bottom = 8.dp), vertical = 0.dp, icon = R.drawable.ic_plus)
         }
       }
     }
@@ -495,13 +496,18 @@ fun PlaceEditor(data: Data, id: Int?, incoming: MapsShare?, onIncomingConsumed: 
       )
     }
   ) {
-    item { ScreenTitle(if (existing == null) "New place" else "Place", name.ifBlank { "Somewhere" }, Modifier.padding(bottom = 24.dp).rise(arrival[0], 16.dp)) }
-    item { Field(name, { name = it }, "Name, like Esselunga", Modifier.fillMaxWidth().rise(arrival[1]), singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words)) }
+    item { ScreenTitle(if (existing == null) "New place" else name.ifBlank { "Place" }, Modifier.padding(bottom = 24.dp).rise(arrival[0], 16.dp)) }
+    // First on a new place; last on one that has it, where the title already says it.
+    fun LazyListScope.name(top: Dp) = item(key = "name") {
+      Section("Name", Modifier.padding(top = top).rise(arrival[1]).animateItem()) {
+        Field(name, { name = it }, "Name", Modifier.fillMaxWidth(), placeholder = "Like Esselunga", singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
+      }
+    }
+    if (existing == null) name(top = 0.dp)
     // The place and what's waiting there are one thing: its list is here too, editable the same way as on Home.
     if (existing != null) {
       item(key = "todo") {
-        Column(Modifier.padding(top = 24.dp).animateItem(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          SectionLabel("Things to do here")
+        Section("Things to do here", Modifier.animateItem()) {
           PressCard(onClick = null, onClickLabel = null) {
             Column(Modifier.animateContentSize(tween(Motion.LIST, easing = Motion.EaseUi))) {
               val waitingHere = data.reminders.filter { it.placeId == existing.id }
@@ -520,6 +526,7 @@ fun PlaceEditor(data: Data, id: Int?, incoming: MapsShare?, onIncomingConsumed: 
       item(key = "find") { FindCard("Find it", Modifier.padding(top = 24.dp).rise(arrival[2]).animateItem()) }
       if (spots.isNotEmpty()) item(key = "place") { PlaceCard(Modifier.padding(top = 24.dp).rise(arrival[3]).animateItem()) }
     }
+    if (existing != null) name(top = 24.dp)
   }
 
   if (confirmDelete && existing != null) {

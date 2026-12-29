@@ -108,6 +108,16 @@ data class Data(val places: List<Place> = emptyList(), val reminders: List<Remin
 }
 
 /**
+ * Put off to the day after [now]'s, at its own hour. A repeat still counts from the date it had, so a Monday one
+ * comes back on Monday; no heads-up the evening before, it was just put off.
+ */
+fun Reminder.tomorrow(now: Instant, zone: ZoneId): Reminder {
+  if (at == null) return this
+  val next = now.atZone(zone).toLocalDate().plusDays(1).atTime(Instant.ofEpochMilli(at).atZone(zone).toLocalTime()).atZone(zone).toInstant().toEpochMilli()
+  return copy(at = next, fired = false, lastNudge = next - 1, first = if (repeat != null) first ?: at else null)
+}
+
+/**
  * What a repeat counts from once a reminder is saved at [at] with [repeat]: a new date or a new repeat starts over
  * from [at]; a new time of day keeps the date it counted from, or a 31st edited in February would stay on the 28th.
  */

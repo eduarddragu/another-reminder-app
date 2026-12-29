@@ -12,6 +12,11 @@ data class MapsShare(val name: String?, val spot: Spot?, val link: String?, val 
     private val URL = Regex("""https?://\S+""")
     private val PLACE = Regex("""/maps/place/([^/?]+)""")
 
+    private val MAPS = Regex("""https?://(maps\.app\.goo\.gl|goo\.gl/maps|maps\.google\.|(www\.)?google\.[a-z.]+/maps)""")
+
+    /** Shared from Google Maps (its link, or bare coordinates), and not words to remember. */
+    fun isPlace(text: String): Boolean = MAPS.containsMatchIn(text) || (text.none { it.isLetter() } && Coordinates.parse(text) != null)
+
     /**
      * What to search for a place Maps named: the whole of it, then just the address after the name, which
      * the search finds when "Shop name, street, number, city" as one string is too much for it.

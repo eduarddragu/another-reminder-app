@@ -72,18 +72,8 @@ object Copy {
 
   private fun pick(lines: List<String>, seed: Int) = lines[Math.floorMod(seed, lines.size)]
 
-  /**
-   * Home's line under the greeting: what's due, else the next time reminder, else the place that is
-   * listening, else the empty state.
-   */
-  fun homeLine(due: List<String>, next: String?, countdown: Countdown?, listeningAt: String?): String =
-    when {
-      due.size == 1 -> "${due[0].trimEnd('.')}. It's due."
-      due.size > 1 -> "${due.size} things are due."
-      next != null && countdown != null -> "${next.trimEnd('.')}, in ${countdown.value} ${countdown.unit}."
-      listeningAt != null -> "Waiting for you at $listeningAt."
-      else -> "Nothing to remember. Suspicious."
-    }
+  /** Home's line under the greeting when no date is coming: the place that is listening, else the empty state. */
+  fun homeLine(listeningAt: String?): String = if (listeningAt != null) "Waiting for you at $listeningAt." else "Nothing to remember. Suspicious."
 
   private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
   private val DATE = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
@@ -91,6 +81,9 @@ object Copy {
 
   /** After Done on a repeating reminder, in the app and in the notification. */
   fun backOn(at: LocalDateTime): String = "Done. Back on ${at.format(DATE_YEAR)}."
+
+  /** After "Tomorrow", in the app and in the notification. */
+  const val TOMORROW = "Tomorrow, then."
 
   /** "Every day", "Every 2 weeks", "Every year". */
   fun repeatLabel(repeat: Repeat): String {
@@ -102,16 +95,17 @@ object Copy {
    * "TODAY · 18:30", "TOMORROW · 09:00", "FRI 10 OCT · 18:30", "1 JUN 2027 · 09:00" (labels are mono capitals).
    * Without [time] just the day: a due card says the time once, in its "SINCE".
    */
-  fun whenLabel(at: LocalDateTime, today: LocalDate, time: Boolean = true): String {
-    val day =
-      when (at.toLocalDate()) {
-        today -> "Today"
-        today.plusDays(1) -> "Tomorrow"
-        today.minusDays(1) -> "Yesterday"
-        else -> at.format(if (at.year == today.year) DATE else DATE_YEAR)
-      }
-    return (if (time) "$day · ${at.format(TIME)}" else day).uppercase(Locale.ENGLISH)
-  }
+  fun whenLabel(at: LocalDateTime, today: LocalDate, time: Boolean = true): String =
+    day(at.toLocalDate(), today).let { if (time) "$it · ${at.format(TIME)}" else it }.uppercase(Locale.ENGLISH)
+
+  /** "Today", "Tomorrow", "Yesterday", "Fri 10 Oct", "1 Jun 2027": a day card's title. */
+  fun day(date: LocalDate, today: LocalDate): String =
+    when (date) {
+      today -> "Today"
+      today.plusDays(1) -> "Tomorrow"
+      today.minusDays(1) -> "Yesterday"
+      else -> date.format(if (date.year == today.year) DATE else DATE_YEAR)
+    }
 }
 
 /** How long until a time reminder: hours or minutes within a day, then calendar days. Null once it's due. */
