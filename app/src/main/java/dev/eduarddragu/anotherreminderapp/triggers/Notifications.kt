@@ -134,6 +134,16 @@ object Notifications {
     NotificationManagerCompat.from(context).notify(notificationId, notification)
   }
 
+  /** Done on [ids], from a notification or from the launcher, unless they've moved on from [ats] since. Leaves "Done." with Undo. */
+  fun done(context: Context, notificationId: Int, ids: List<Int>, ats: List<Long?>) {
+    val before = Store.data.value.unchanged(ids, ats)
+    if (before.isEmpty()) return cancel(context, notificationId)
+    val zone = ZoneId.systemDefault()
+    Store.update(context) { d -> before.fold(d) { acc, r -> acc.complete(r.id, Instant.now(), zone) } }
+    val back = before.singleOrNull()?.let { Store.data.value.reminder(it.id)?.at }
+    showDone(context, notificationId, before, back?.let { Copy.backOn(Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime()) } ?: if (before.size > 1) "All done. Nicely." else "Done.")
+  }
+
   fun cancel(context: Context, id: Int) = NotificationManagerCompat.from(context).cancel(id)
 }
 
@@ -150,16 +160,10 @@ class DoneReceiver : BroadcastReceiver() {
     }
     val ids = intent.getIntArrayExtra(Notifications.EXTRA_IDS)?.toList() ?: return
     val ats = intent.getLongArrayExtra(Notifications.EXTRA_ATS)?.map { at -> at.takeIf { it != 0L } } ?: return
+    if (intent.action != Notifications.ACTION_TOMORROW) return Notifications.done(context, notificationId, ids, ats)
     val before = Store.data.value.unchanged(ids, ats)
     if (before.isEmpty()) return Notifications.cancel(context, notificationId)
-    val now = Instant.now()
-    val zone = ZoneId.systemDefault()
-    if (intent.action == Notifications.ACTION_TOMORROW) {
-      Store.update(context) { d -> before.fold(d) { acc, r -> acc.upsert(r.tomorrow(now, zone)) } }
-      return Notifications.showDone(context, notificationId, before, Copy.TOMORROW)
-    }
-    Store.update(context) { d -> before.fold(d) { acc, r -> acc.complete(r.id, now, zone) } }
-    val back = before.singleOrNull()?.let { Store.data.value.reminder(it.id)?.at }
-    Notifications.showDone(context, notificationId, before, back?.let { Copy.backOn(Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime()) } ?: if (before.size > 1) "All done. Nicely." else "Done.")
+    Store.update(context) { d -> before.fold(d) { acc, r -> acc.upsert(r.tomorrow(Instant.now(), ZoneId.systemDefault())) } }
+    Notifications.showDone(context, notificationId, before, Copy.TOMORROW)
   }
 }

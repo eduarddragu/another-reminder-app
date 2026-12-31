@@ -14,6 +14,7 @@ import com.google.android.gms.location.GeofenceStatusCodes
 import com.google.android.gms.location.GeofencingEvent
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
+import dev.eduarddragu.anotherreminderapp.data.GlanceProvider
 import dev.eduarddragu.anotherreminderapp.data.Store
 import dev.eduarddragu.anotherreminderapp.domain.Copy
 import dev.eduarddragu.anotherreminderapp.domain.Data
@@ -141,12 +142,16 @@ class GeofenceReceiver : BroadcastReceiver() {
       Notifications.showPlace(context, place, waiting, Copy.placeTitle(place.name, Copy.placeSeed(place.id)))
       prefs.edit { putLong(notifiedKey(place.id), now) }
     }
+    GlanceProvider.changed(context)
   }
 
   companion object {
     private const val QUIET_MS = 60 * 60_000L
 
     private fun notifiedKey(placeId: Int) = "notified_$placeId"
+
+    /** The last arrival at a place that had something waiting, zero if none. */
+    fun arrivedAt(context: Context, placeId: Int): Long = context.getSharedPreferences("system", Context.MODE_PRIVATE).getLong(notifiedKey(placeId), 0)
 
     /** A deleted place's quiet hour: ids are never reused, so its key would only pile up. */
     fun forget(context: Context, placeId: Int) = context.getSharedPreferences("system", Context.MODE_PRIVATE).edit { remove(notifiedKey(placeId)) }
