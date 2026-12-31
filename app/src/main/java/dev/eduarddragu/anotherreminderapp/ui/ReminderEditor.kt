@@ -112,8 +112,9 @@ fun ReminderEditor(data: Data, id: Int?, incoming: NewReminder?, onIncomingConsu
   var text by rememberSaveable { mutableStateOf(existing?.text.orEmpty()) }
   // The place is the point of this app, so a new reminder starts there.
   var atPlace by rememberSaveable { mutableStateOf(existing?.at == null) }
-  var placeId by rememberSaveable { mutableStateOf(existing?.placeId ?: data.places.singleOrNull()?.id) }
+  var placeId by rememberSaveable { mutableStateOf(if (existing != null) existing.placeId else data.places.singleOrNull()?.id) }
   var at by rememberSaveable { mutableStateOf(existing?.at ?: LocalDateTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(2).atZone(zone).toInstant().toEpochMilli()) }
+  val startAt = rememberSaveable { at }
   var repeats by rememberSaveable { mutableStateOf(existing?.repeat != null) }
   var count by rememberSaveable { mutableStateOf(existing?.repeat?.count?.toString() ?: "1") }
   var unit by rememberSaveable { mutableStateOf(existing?.repeat?.unit ?: RepeatUnit.MONTHS) }
@@ -142,12 +143,13 @@ fun ReminderEditor(data: Data, id: Int?, incoming: NewReminder?, onIncomingConsu
   val repeat = count.toIntOrNull()?.takeIf { repeats && it in 1..Repeat.MAX }?.let { Repeat(it, unit) }
   // A repeating date already gone means its next one.
   val past = !atPlace && !unchangedTime && !repeats && at <= System.currentTimeMillis()
-  val valid = text.isNotBlank() && if (atPlace) data.place(placeId) != null else !past && (!repeats || repeat != null)
+  // A note can stay one: its words can be put right without sorting it yet.
+  val valid = text.isNotBlank() && if (atPlace) data.place(placeId) != null || (existing?.isNote == true && placeId == null) else !past && (!repeats || repeat != null)
 
   // What would be saved, compared with what's there: back asks before throwing a change away.
   val dirty =
     if (existing == null) text.isNotBlank()
-    else text.trim() != existing.text || atPlace != (existing.at == null) || (atPlace && placeId != existing.placeId) || (!atPlace && (at != existing.at || repeat != existing.repeat))
+    else text.trim() != existing.text || (!existing.isNote && atPlace != (existing.at == null)) || (atPlace && placeId != existing.placeId) || (!atPlace && (at != startAt || repeat != existing.repeat))
   BackHandler(dirty && !saved) { confirmDiscard = true }
   // A repeating date already gone this time round: when it really comes next.
   val first = repeat?.takeIf { !atPlace }?.let { repeatsFrom(existing, at, it, zone) }

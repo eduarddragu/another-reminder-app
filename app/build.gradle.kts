@@ -11,7 +11,7 @@ android {
         applicationId = "dev.eduarddragu.anotherreminderapp"
         minSdk = 34
         targetSdk = 37
-        versionCode = 67
+        versionCode = 71
         versionName = "1.4.0"
     }
 

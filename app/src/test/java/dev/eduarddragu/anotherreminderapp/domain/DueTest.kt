@@ -22,6 +22,14 @@ class DueTest {
   }
 
   @Test
+  fun `a quick one is never due`() {
+    val note = Reminder(3, "Something")
+    assertEquals(true, note.isNote)
+    assertEquals(emptyList<Due>(), due(note, arrivals = mapOf(1 to now)))
+    assertEquals(null, Nudges.next(note, now, java.time.ZoneId.of("UTC")))
+  }
+
+  @Test
   fun `the latest place comes first, then what's late or due within the hour`() {
     val milk = Reminder(3, "Milk", placeId = 1)
     val towel = Reminder(4, "Towel", placeId = 2)

@@ -134,7 +134,7 @@ object Notifications {
     NotificationManagerCompat.from(context).notify(notificationId, notification)
   }
 
-  /** Done on [ids], from a notification or from the launcher, unless they've moved on from [ats] since. Leaves "Done." with Undo. */
+  /** Done on [ids], from a notification or from a home screen, unless they've moved on from [ats] since. Leaves "Done." with Undo. */
   fun done(context: Context, notificationId: Int, ids: List<Int>, ats: List<Long?>) {
     val before = Store.data.value.unchanged(ids, ats)
     if (before.isEmpty()) return cancel(context, notificationId)

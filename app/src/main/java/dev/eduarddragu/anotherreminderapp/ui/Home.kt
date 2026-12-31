@@ -130,7 +130,8 @@ fun HomeScreen(data: Data, problems: List<Problem>, onOpen: (Int?) -> Unit, onPl
   val nextCountdown = next?.let { Countdown.of(now, local(it.at!!, zone)) }
   val dueDays = due.groupBy { local(it.at!!, zone).toLocalDate() }.toList()
   val upcomingDays = upcoming.groupBy { local(it.at!!, zone).toLocalDate() }.toList()
-  val cards = dueDays.size + upcomingDays.size + atPlace.size
+  val notes = data.reminders.filter { it.isNote }
+  val cards = dueDays.size + upcomingDays.size + atPlace.size + if (notes.isEmpty()) 0 else 1
   val arrival =
     rememberArrival(
       HERO_STEPS + minOf(cards, STAGGERED_CARDS),
@@ -163,7 +164,7 @@ fun HomeScreen(data: Data, problems: List<Problem>, onOpen: (Int?) -> Unit, onPl
           upcoming.count { ChronoUnit.HOURS.between(now, local(it.at!!, zone)) < SOON_HOURS }.takeIf { it > 0 }?.let { "$it soon" },
         ).joinToString(" · ").ifEmpty { null },
         // Only while the compass is idle: with a number in it, the compass and the first card already say what the line would.
-        line = if (due.isEmpty() && next == null) Copy.homeLine(atPlace.firstNotNullOfOrNull { data.place(it.placeId)?.name }) else null,
+        line = if (due.isEmpty() && next == null && notes.isEmpty()) Copy.homeLine(atPlace.firstNotNullOfOrNull { data.place(it.placeId)?.name }) else null,
         arrival = arrival,
       )
     }
@@ -174,6 +175,7 @@ fun HomeScreen(data: Data, problems: List<Problem>, onOpen: (Int?) -> Unit, onPl
           due.isNotEmpty() -> "${due.size} due"
           next != null && nextCountdown != null -> "Next: ${next.text}, in ${nextCountdown.value} ${nextCountdown.unit}"
           atPlace.isNotEmpty() -> "Listening for places"
+          notes.isNotEmpty() -> "${notes.size} to sort"
           else -> "Nothing waiting"
         }
       Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
@@ -227,6 +229,12 @@ fun HomeScreen(data: Data, problems: List<Problem>, onOpen: (Int?) -> Unit, onPl
       )
     }
     index += dueDays.size
+    if (notes.isNotEmpty()) {
+      val i = index
+      item(key = "label-To sort") { SectionLabel("To sort", Modifier.padding(top = if (i == 0) 16.dp else 24.dp, bottom = 8.dp).animateItem()) }
+      item(key = "notes") { Box(Modifier.padding(bottom = 8.dp).animateItem()) { NotesCard(notes, cardStep(i), onOpen, done) } }
+      index++
+    }
     section("At a time", upcomingDays, index) { reminders, i ->
       val reminder = reminders.first()
       val at = local(reminder.at!!, zone)
@@ -355,6 +363,23 @@ private fun PlaceCard(placeId: Int, place: String, reminders: List<Reminder>, ap
       Text(place, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
       Spacer(Modifier.height(8.dp))
       PlaceChecklist(placeId, place, reminders, onDone, onFieldOpen = { fieldOpen = it })
+    }
+  }
+}
+
+/** Quick reminders from a home screen, with no time or place yet: a tap on one opens it to pick either. */
+@Composable
+private fun NotesCard(notes: List<Reminder>, appear: Animatable<Float, AnimationVector1D>?, onOpen: (Int) -> Unit, onDone: (List<Reminder>) -> Unit) {
+  PressCard(onClick = null, onClickLabel = null, appear = { appear?.value ?: 1f }) {
+    Column(Modifier.animateContentSize(tween(Motion.LIST, easing = Motion.EaseUi))) {
+      notes.forEach { note ->
+        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Pick a place or a time", role = Role.Button) { onOpen(note.id) }.padding(vertical = 6.dp)) {
+          CheckCircle(note.text) { onDone(listOf(note)) }
+          Spacer(Modifier.width(10.dp))
+          Text(note.text, Modifier.weight(1f), style = itemStyle(), maxLines = 3, overflow = TextOverflow.Ellipsis)
+          LineIcon(R.drawable.ic_chevron, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
     }
   }
 }
