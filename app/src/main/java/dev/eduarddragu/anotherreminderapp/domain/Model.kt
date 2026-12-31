@@ -22,7 +22,8 @@ data class Place(val id: Int, val name: String, val spots: List<Spot> = emptyLis
 }
 
 /**
- * Fires at a place ([placeId]) or at a time ([at], epoch millis), never both. A place reminder fires on every
+ * Fires at a place ([placeId]) or at a time ([at], epoch millis), never both. With neither it's a quick one from a home screen
+ * ([isNote]), which never fires and waits on Home to be given one. A place reminder fires on every
  * visit until it's done; a time reminder fires once ([fired]) and stays on the list until it's done, when one
  * that [repeat]s moves on to its next date.
  */
@@ -38,7 +39,10 @@ data class Reminder(
   val lastNudge: Long? = null,
   /** The date a repeat counts from (null: [at]): [at] itself may be shortened, the 31st to a 28 February. */
   val first: Long? = null,
-)
+) {
+  val isNote
+    get() = placeId == null && at == null
+}
 
 /** Every [count] [unit]s: every 2 weeks, every 5 days, every year. */
 @Serializable

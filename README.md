@@ -12,7 +12,7 @@
 
 I'm always forgetting the grocery list in my mind that I was supposed to remember, so now I get notified whenever I'm actually at the shop. For the things that do have a date, it doesn't trust a single notification: it warns me a week before, the evening before, and then keeps asking, more and more patiently, until it's done.
 
-> Built for one Pixel, installed as a sideloaded APK. Sibling of [(Another) Habit Tracker](https://github.com/eduarddragu/another-habit-tracker) and [(Another) Ledger](https://github.com/eduarddragu/another-ledger), same palette, same type.
+> Built for one Pixel, installed as a sideloaded APK. Sibling of [(Another) Habit Tracker](https://github.com/eduarddragu/another-habit-tracker), [(Another) Ledger](https://github.com/eduarddragu/another-ledger) and [(Another) Launcher](https://github.com/eduarddragu/another-launcher), same palette.
 
 ## Screens
 

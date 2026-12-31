@@ -22,7 +22,9 @@ object Store {
   /** The file was there but couldn't be read, so this started empty: Home says so, until it's dismissed. */
   val unreadable = MutableStateFlow(false)
 
+  /** From whichever comes first, the application or [GlanceProvider]. */
   fun init(context: Context) {
+    if (::file.isInitialized) return
     val path = File(context.filesDir, "data.json")
     file = AtomicFile(path)
     if (!path.exists()) return
@@ -57,5 +59,6 @@ object Store {
       }
     Alarms.sync(context, old, new)
     if (Fences.plan(old) != Fences.plan(new)) PlaceWatch.update(context, old, new)
+    GlanceProvider.changed(context)
   }
 }
