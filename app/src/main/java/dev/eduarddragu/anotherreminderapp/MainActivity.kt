@@ -1,5 +1,6 @@
 package dev.eduarddragu.anotherreminderapp
 
+import dev.eduarddragu.anotherreminderapp.ui.NewReminder
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
   private var foreground by mutableStateOf(true)
   private var background by mutableStateOf(true)
   private var share by mutableStateOf<MapsShare?>(null)
+  private var newReminder by mutableStateOf<NewReminder?>(null)
   private var openPlace by mutableStateOf<Int?>(null)
 
   private val prefs by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
@@ -67,7 +69,7 @@ class MainActivity : ComponentActivity() {
       }
       ReminderTheme {
         // The Surface sets the content color: without it, text with no color of its own is black even at night.
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { App(problems, share, onShareConsumed = { share = null }, openPlace, onPlaceOpened = { openPlace = null }) }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { App(problems, share, onShareConsumed = { share = null }, newReminder, onNewReminderConsumed = { newReminder = null }, openPlace, onPlaceOpened = { openPlace = null }) }
       }
     }
   }
@@ -77,11 +79,13 @@ class MainActivity : ComponentActivity() {
     readIntent(intent)
   }
 
-  /** A Google Maps share, or a tap on a place's notification. */
+  /** A share (from Google Maps a place, anything else something to remember), a shortcut, or a tap on a place's notification. */
   private fun readIntent(intent: Intent) {
     // Reopened from Recents, the task replays the intent that started it: that one was already handled.
     if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-    if (intent.action == Intent.ACTION_SEND) share = intent.getStringExtra(Intent.EXTRA_TEXT)?.let(MapsShare::parse)
+    if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT)?.let { if (MapsShare.isPlace(it)) share = MapsShare.parse(it) else newReminder = NewReminder(it.trim()) }
+    // res/xml/shortcuts.xml
+    intent.getStringExtra("new")?.let { newReminder = NewReminder(atPlace = it == "place") }
     if (intent.hasExtra(Notifications.EXTRA_PLACE)) openPlace = intent.getIntExtra(Notifications.EXTRA_PLACE, 0)
   }
 

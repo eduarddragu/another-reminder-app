@@ -1,5 +1,7 @@
 package dev.eduarddragu.anotherreminderapp.ui
 
+import dev.eduarddragu.anotherreminderapp.domain.tomorrow
+import android.content.Context
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -21,7 +23,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import dev.eduarddragu.anotherreminderapp.theme.Motion
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -77,15 +78,12 @@ import dev.eduarddragu.anotherreminderapp.ui.components.touchTarget
  * focus (a tap elsewhere) or the keyboard goes down, keeping what was typed.
  */
 @Composable
-fun PlaceChecklist(placeId: Int, placeName: String, reminders: List<Reminder>, onDone: (List<Reminder>) -> Unit, onFieldOpen: (Boolean) -> Unit = {}, startAdding: Boolean = false) {
+fun PlaceChecklist(placeId: Int, placeName: String, reminders: List<Reminder>, onDone: (List<Reminder>) -> Unit, onFieldOpen: (Boolean) -> Unit = {}, canAdd: Boolean = true) {
   val context = LocalContext.current
   val haptics = LocalHapticFeedback.current
   val colors = MaterialTheme.colorScheme
-  // [startAdding]: a new reminder at a place opens straight on a line to write, keyboard up.
-  var adding by rememberSaveable { mutableStateOf(startAdding) }
-  // That first line waits for the editor's switch to "At a place" to settle before the keyboard comes up.
-  var settling by remember { mutableStateOf(startAdding) }
-  LaunchedEffect(adding) { if (!adding) settling = false }
+  // Not [canAdd] in a new reminder, where the form's own field adds to the list.
+  var adding by rememberSaveable { mutableStateOf(false) }
   var editing by rememberSaveable { mutableStateOf<Int?>(null) }
   var draft by rememberSaveable { mutableStateOf("") }
   // Told to the card, so a tap on it while a field is open only closes the field.
@@ -126,8 +124,6 @@ fun PlaceChecklist(placeId: Int, placeName: String, reminders: List<Reminder>, o
     }
   }
 
-  // As tall as the text's first line, which grows with the system's text size: the circles stay centred on it.
-  val line = with(LocalDensity.current) { itemStyle().lineHeight.toDp() }
   Column {
     reminders.forEach { reminder ->
       // Circle and text share the header's columns (the 22dp pin, then 10dp), centred on the first line.
@@ -148,19 +144,7 @@ fun PlaceChecklist(placeId: Int, placeName: String, reminders: List<Reminder>, o
           .padding(vertical = 6.dp),
         verticalAlignment = Alignment.Top,
       ) {
-        Box(Modifier.width(22.dp).height(line), contentAlignment = Alignment.Center) {
-          Box(
-            Modifier.size(20.dp)
-              .touchTarget(
-                Modifier.clickable(onClickLabel = "Done", role = Role.Checkbox) {
-                  haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                  onDone(listOf(reminder))
-                }.semantics { contentDescription = reminder.text }
-              )
-              // Muted at rest (still 3:1 on the card, it's a control); the accent stays on "Add" and "All done".
-              .border(1.5.dp, colors.onSurfaceVariant, CircleShape)
-          )
-        }
+        CheckCircle(reminder.text) { onDone(listOf(reminder)) }
         Spacer(Modifier.width(10.dp))
         if (editing == reminder.id) {
           InlineField(draft, { draft = it }, "Emptied, it goes", onSubmit = { save(reminder) }, onClose = { save(reminder) }, Modifier.weight(1f))
@@ -178,14 +162,14 @@ fun PlaceChecklist(placeId: Int, placeName: String, reminders: List<Reminder>, o
     if (adding) {
       Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
         // Where the next check will be.
-        Box(Modifier.width(22.dp).height(line), contentAlignment = Alignment.Center) { Box(Modifier.size(20.dp).border(1.5.dp, colors.outline, CircleShape)) }
+        Box(Modifier.width(22.dp).height(itemLine()), contentAlignment = Alignment.Center) { Box(Modifier.size(20.dp).border(1.5.dp, colors.outline, CircleShape)) }
         Spacer(Modifier.width(10.dp))
-        InlineField(draft, { draft = it }, "Another thing", onSubmit = ::add, onClose = { if (adding) add(); adding = false }, Modifier.weight(1f), focusDelay = if (settling) Motion.LONG + Motion.SHORT else 0)
+        InlineField(draft, { draft = it }, "Another thing", onSubmit = ::add, onClose = { if (adding) add(); adding = false }, Modifier.weight(1f))
       }
     }
     Spacer(Modifier.height(6.dp))
     Row(Modifier.fillMaxWidth()) {
-      if (!adding) {
+      if (canAdd && !adding) {
         TextAction("Add", {
           editing?.let { open -> reminders.firstOrNull { it.id == open }?.let(::save) }
           draft = ""
@@ -223,18 +207,54 @@ fun rememberDone(snackbar: SnackbarHostState): (List<Reminder>) -> Unit {
         one != null -> "Done: ${one.text.trimEnd('.')}."
         else -> "All done: ${Copy.placeItems(reminders.map { it.text })}"
       }
-    scope.launch {
-      snackbar.currentSnackbarData?.dismiss()
-      if (snackbar.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-        Store.update(context) { it.restore(reminders) }
-      }
-    }
+    scope.launch { offerUndo(context, snackbar, message, reminders) }
   }
+}
+
+/** "Tomorrow" for what's due, from a card: the same hour a day on, with an Undo as for Done. */
+@Composable
+fun rememberTomorrow(snackbar: SnackbarHostState): (List<Reminder>) -> Unit {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  return { reminders ->
+    reminders.forEach { Notifications.cancel(context, it.id) }
+    Store.update(context) { d -> reminders.fold(d) { acc, r -> acc.reminder(r.id)?.let { acc.upsert(it.tomorrow(Instant.now(), ZoneId.systemDefault())) } ?: acc } }
+    scope.launch { offerUndo(context, snackbar, "${Copy.TOMORROW} ${Copy.placeItems(reminders.map { it.text })}", reminders) }
+  }
+}
+
+/** Says [message]; Undo puts [before] back as they were. */
+private suspend fun offerUndo(context: Context, snackbar: SnackbarHostState, message: String, before: List<Reminder>) {
+  snackbar.currentSnackbarData?.dismiss()
+  if (snackbar.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) Store.update(context) { it.restore(before) }
 }
 
 /** An item's text, read or typed: a full line height, with the text centred in it, or it would sit above its circle's centre. */
 @Composable
-private fun itemStyle() = MaterialTheme.typography.bodyLarge.copy(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))
+internal fun itemStyle() = MaterialTheme.typography.bodyLarge.copy(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))
+
+/** As tall as an item's first line, which grows with the system's text size: the circles stay centred on it. */
+@Composable
+private fun itemLine() = with(LocalDensity.current) { itemStyle().lineHeight.toDp() }
+
+/** The round check of an item called [text], in the header's 22dp icon column: a tap is Done. */
+@Composable
+internal fun CheckCircle(text: String, onDone: () -> Unit) {
+  val haptics = LocalHapticFeedback.current
+  Box(Modifier.width(22.dp).height(itemLine()), contentAlignment = Alignment.Center) {
+    Box(
+      Modifier.size(20.dp)
+        .touchTarget(
+          Modifier.clickable(onClickLabel = "Done", role = Role.Checkbox) {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            onDone()
+          }.semantics { contentDescription = text }
+        )
+        // Muted at rest (still 3:1 on the card, it's a control); the accent stays on "Add" and "All done".
+        .border(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)
+    )
+  }
+}
 
 /**
  * Text typed straight into the list: the list's own text style, an accent cursor and a hairline under it,
@@ -242,14 +262,11 @@ private fun itemStyle() = MaterialTheme.typography.bodyLarge.copy(lineHeightStyl
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InlineField(value: String, onValueChange: (String) -> Unit, placeholder: String, onSubmit: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, focusDelay: Int = 0) {
+private fun InlineField(value: String, onValueChange: (String) -> Unit, placeholder: String, onSubmit: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
   val colors = MaterialTheme.colorScheme
   val focus = remember { FocusRequester() }
   var focused by remember { mutableStateOf(false) }
-  LaunchedEffect(Unit) {
-    delay(focusDelay.toLong())
-    focus.requestFocus()
-  }
+  LaunchedEffect(Unit) { focus.requestFocus() }
   // Back with the keyboard up only hides the keyboard; the field shouldn't linger after it.
   val ime = WindowInsets.isImeVisible
   var imeSeen by remember { mutableStateOf(false) }
@@ -257,7 +274,6 @@ private fun InlineField(value: String, onValueChange: (String) -> Unit, placehol
   val view = remember { BringIntoViewRequester() }
   var height by remember { mutableStateOf(0) }
   val room = with(LocalDensity.current) { 72.dp.toPx() }
-  // Only while focused: with a delayed focus, the keyboard of the field before could go down first.
   LaunchedEffect(ime, focused) {
     if (!focused) return@LaunchedEffect
     if (ime) {
@@ -289,7 +305,7 @@ private fun InlineField(value: String, onValueChange: (String) -> Unit, placehol
     keyboardActions = KeyboardActions(onDone = { onSubmit() }),
     decorationBox = { inner ->
       Box {
-        if (value.isEmpty()) Text(placeholder, style = style.copy(color = colors.onSurfaceVariant.copy(alpha = 0.7f)))
+        if (value.isEmpty()) Text(placeholder, style = style.copy(color = colors.onSurfaceVariant))
         inner()
       }
     },

@@ -11,8 +11,8 @@ android {
         applicationId = "dev.eduarddragu.anotherreminderapp"
         minSdk = 34
         targetSdk = 37
-        versionCode = 53
-        versionName = "1.2.0"
+        versionCode = 66
+        versionName = "1.3.0"
     }
 
     // The same personal key as the habit tracker (aht.* in ~/.gradle/gradle.properties). Without it,

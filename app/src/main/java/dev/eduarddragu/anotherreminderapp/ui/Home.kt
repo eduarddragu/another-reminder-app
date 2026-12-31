@@ -1,5 +1,8 @@
 package dev.eduarddragu.anotherreminderapp.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import dev.eduarddragu.anotherreminderapp.ui.components.labelStyle
+import dev.eduarddragu.anotherreminderapp.ui.components.captionStyle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -25,8 +28,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -76,6 +77,7 @@ import dev.eduarddragu.anotherreminderapp.theme.Numerals
 import dev.eduarddragu.anotherreminderapp.theme.NumeralsSmall
 import dev.eduarddragu.anotherreminderapp.theme.fadeThrough
 import dev.eduarddragu.anotherreminderapp.ui.components.Beacon
+import dev.eduarddragu.anotherreminderapp.ui.components.accentFill
 import dev.eduarddragu.anotherreminderapp.ui.components.ButtonLabel
 import dev.eduarddragu.anotherreminderapp.ui.components.CardLabel
 import dev.eduarddragu.anotherreminderapp.ui.components.LineIcon
@@ -85,12 +87,12 @@ import dev.eduarddragu.anotherreminderapp.ui.components.RollingNumber
 import dev.eduarddragu.anotherreminderapp.ui.components.Screen
 import dev.eduarddragu.anotherreminderapp.ui.components.SectionLabel
 import dev.eduarddragu.anotherreminderapp.ui.components.TextAction
-import dev.eduarddragu.anotherreminderapp.ui.components.cardOutline
 import dev.eduarddragu.anotherreminderapp.ui.components.lineStyle
 import dev.eduarddragu.anotherreminderapp.ui.components.rememberArrival
 import dev.eduarddragu.anotherreminderapp.ui.components.rememberReducedMotion
 import dev.eduarddragu.anotherreminderapp.ui.components.rise
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -116,6 +118,7 @@ private const val HERO_STEPS = 4
 fun HomeScreen(data: Data, problems: List<Problem>, onOpen: (Int?) -> Unit, onPlaces: () -> Unit, onOpenPlace: (Int) -> Unit) {
   val snackbar = remember { SnackbarHostState() }
   val done = rememberDone(snackbar)
+  val tomorrow = rememberTomorrow(snackbar)
   val now = rememberMinute()
   val zone = ZoneId.systemDefault()
 
@@ -125,7 +128,9 @@ fun HomeScreen(data: Data, problems: List<Problem>, onOpen: (Int?) -> Unit, onPl
   val atPlace = data.reminders.filter { it.placeId != null }.sortedBy { r -> data.places.indexOfFirst { it.id == r.placeId } }
   val next = upcoming.firstOrNull()
   val nextCountdown = next?.let { Countdown.of(now, local(it.at!!, zone)) }
-  val cards = due.size + upcoming.size + atPlace.size
+  val dueDays = due.groupBy { local(it.at!!, zone).toLocalDate() }.toList()
+  val upcomingDays = upcoming.groupBy { local(it.at!!, zone).toLocalDate() }.toList()
+  val cards = dueDays.size + upcomingDays.size + atPlace.size
   val arrival =
     rememberArrival(
       HERO_STEPS + minOf(cards, STAGGERED_CARDS),
@@ -139,15 +144,14 @@ fun HomeScreen(data: Data, problems: List<Problem>, onOpen: (Int?) -> Unit, onPl
     snackbar = snackbar,
     barWithKeyboard = false,
     bottomBar = {
-      // At night a solid accent slab is the brightest thing on screen, brighter than the name: a warm fill instead.
-      val night = isSystemInDarkTheme()
+      val (accent, onAccent) = accentFill()
       Button(
         onClick = { onOpen(null) },
         shape = MaterialTheme.shapes.medium,
-        colors = if (night) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.primary) else ButtonDefaults.buttonColors(),
+        colors = ButtonDefaults.buttonColors(accent, onAccent),
         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
       ) { ButtonLabel(R.drawable.ic_plus, "New reminder") }
-      OutlinedButton(onClick = onPlaces, shape = MaterialTheme.shapes.medium, border = cardOutline(), modifier = Modifier.heightIn(min = 48.dp)) { ButtonLabel(R.drawable.ic_pin, "Places") }
+      Button(onClick = onPlaces, shape = MaterialTheme.shapes.medium, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface), modifier = Modifier.heightIn(min = 48.dp)) { ButtonLabel(R.drawable.ic_pin, "Places") }
     }
   ) {
     item {
@@ -158,7 +162,8 @@ fun HomeScreen(data: Data, problems: List<Problem>, onOpen: (Int?) -> Unit, onPl
           "${due.size} due".takeIf { due.isNotEmpty() },
           upcoming.count { ChronoUnit.HOURS.between(now, local(it.at!!, zone)) < SOON_HOURS }.takeIf { it > 0 }?.let { "$it soon" },
         ).joinToString(" · ").ifEmpty { null },
-        line = Copy.homeLine(due.map { it.text }, next?.text, nextCountdown, atPlace.firstNotNullOfOrNull { data.place(it.placeId)?.name }),
+        // Only while the compass is idle: with a number in it, the compass and the first card already say what the line would.
+        line = if (due.isEmpty() && next == null) Copy.homeLine(atPlace.firstNotNullOfOrNull { data.place(it.placeId)?.name }) else null,
         arrival = arrival,
       )
     }
@@ -203,34 +208,44 @@ fun HomeScreen(data: Data, problems: List<Problem>, onOpen: (Int?) -> Unit, onPl
       }
     }
     var index = 0
-    section("Now", due, index) { reminder, i ->
+    section("Now", dueDays, index) { reminders, i ->
+      val reminder = reminders.first()
       val since = local(reminder.at!!, zone)
+      if (reminders.size > 1) {
+        DayCard(Copy.day(since.toLocalDate(), now.toLocalDate()), reminders, zone, countdown = null, onTomorrow = { tomorrow(reminders) }, appear = cardStep(i), onOpen = onOpen, onDone = done)
+        return@section
+      }
       ReminderCard(
         reminder,
         icon = R.drawable.ic_clock,
         label = listOfNotNull(Copy.whenLabel(since, now.toLocalDate(), time = false), reminder.repeat?.let(Copy::repeatLabel)),
-        due = true,
-        trailing = { modifier -> Text("SINCE ${since.format(DateTimeFormatter.ofPattern(if (since.toLocalDate() == now.toLocalDate()) "HH:mm" else "d MMM", Locale.ENGLISH)).uppercase()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier) },
+        onTomorrow = { tomorrow(listOf(reminder)) },
+        trailing = { modifier -> Text("SINCE ${since.format(DateTimeFormatter.ofPattern(if (since.toLocalDate() == now.toLocalDate()) "HH:mm" else "d MMM", Locale.ENGLISH)).uppercase()}", style = captionStyle(), color = MaterialTheme.colorScheme.primary, modifier = modifier) },
         appear = cardStep(i),
         onOpen = { onOpen(reminder.id) },
         onDone = { done(listOf(reminder)) },
       )
     }
-    index += due.size
-    section("At a time", upcoming, index) { reminder, i ->
+    index += dueDays.size
+    section("At a time", upcomingDays, index) { reminders, i ->
+      val reminder = reminders.first()
       val at = local(reminder.at!!, zone)
+      if (reminders.size > 1) {
+        DayCard(Copy.day(at.toLocalDate(), now.toLocalDate()), reminders, zone, Countdown.of(now, at), onTomorrow = null, appear = cardStep(i), onOpen = onOpen, onDone = done)
+        return@section
+      }
       ReminderCard(
         reminder,
         icon = R.drawable.ic_clock,
         label = listOfNotNull(Copy.whenLabel(at, now.toLocalDate()), reminder.repeat?.let(Copy::repeatLabel)),
-        due = false,
+        onTomorrow = null,
         trailing = { modifier -> Countdown.of(now, at)?.let { CountdownValue(it, urgent = it.unit == "min", modifier) } },
         appear = cardStep(i),
         onOpen = { onOpen(reminder.id) },
         onDone = { done(listOf(reminder)) },
       )
     }
-    index += upcoming.size
+    index += upcomingDays.size
     // One card per place, with everything to do there: the zucca and the sweetener are one trip.
     val groups = atPlace.groupBy { it.placeId!! }.toList()
     if (groups.isNotEmpty()) {
@@ -258,22 +273,24 @@ private fun fractionLeft(now: LocalDateTime, at: LocalDateTime): Float {
   return (minutes / window).coerceIn(0.02f, 1f)
 }
 
-private fun LazyListScope.section(title: String, reminders: List<Reminder>, firstIndex: Int, card: @Composable (Reminder, Int) -> Unit) {
-  if (reminders.isEmpty()) return
+/** Time reminders under [title], one card per day. */
+private fun LazyListScope.section(title: String, days: List<Pair<LocalDate, List<Reminder>>>, firstIndex: Int, card: @Composable (List<Reminder>, Int) -> Unit) {
+  if (days.isEmpty()) return
   // The first section sits closer to the compass above it.
   item(key = "label-$title") { SectionLabel(title, Modifier.padding(top = if (firstIndex == 0) 16.dp else 24.dp, bottom = 8.dp).animateItem()) }
-  items(reminders, key = { it.id }) {
+  // A reminder alone on its day is keyed by itself: a repeating one keeps its card when Done moves it to another day.
+  itemsIndexed(days, key = { _, (date, reminders) -> reminders.singleOrNull()?.id ?: "$title-$date" }) { i, (_, reminders) ->
     Box(
       Modifier.padding(bottom = 8.dp)
         .animateItem(fadeInSpec = tween(Motion.SHORT, easing = Motion.EaseUi), placementSpec = tween(Motion.LIST, easing = Motion.EaseUi), fadeOutSpec = tween(Motion.FADE_OUT))
     ) {
-      card(it, firstIndex + reminders.indexOf(it))
+      card(reminders, firstIndex + i)
     }
   }
 }
 
 @Composable
-private fun Hero(now: LocalDateTime, tally: String?, line: String, arrival: List<Animatable<Float, AnimationVector1D>>) {
+private fun Hero(now: LocalDateTime, tally: String?, line: String?, arrival: List<Animatable<Float, AnimationVector1D>>) {
   val name = stringResource(R.string.owner_name)
   Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     // Muted, so the name is the one warm thing at the top; only deadlines take the accent.
@@ -289,7 +306,7 @@ private fun Hero(now: LocalDateTime, tally: String?, line: String, arrival: List
     )
     Spacer(Modifier.height(16.dp))
     AnimatedContent(targetState = line, transitionSpec = { fadeThrough() }, modifier = Modifier.rise(arrival[1]), label = "line") { text ->
-      Text(text, style = lineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp))
+      if (text != null) Text(text, style = lineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp))
     }
   }
 }
@@ -303,11 +320,11 @@ private fun BeaconCenter(due: Int, countdown: Countdown?) {
       when {
         due > 0 -> {
           Text(due.toString(), style = Numerals, color = colors.primary)
-          Text("DUE", style = MaterialTheme.typography.labelSmall, color = colors.primary)
+          Text("DUE", style = captionStyle(), color = colors.primary)
         }
         countdown != null -> {
           RollingNumber(countdown.value, Numerals, colors.onSurface)
-          Text(countdown.unit.uppercase(), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+          Text(countdown.unit.uppercase(), style = captionStyle(), color = colors.onSurfaceVariant)
         }
         // Idle: nothing over the rose, the compass is the picture.
         else -> Unit
@@ -331,11 +348,58 @@ private fun PlaceCard(placeId: Int, place: String, reminders: List<Reminder>, ap
         // Muted: the accent is for what's due and for actions, so a due card stands out.
         LineIcon(R.drawable.ic_pin, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(10.dp))
-        CardLabel(lead = listOf(place.uppercase()), trail = listOfNotNull("${reminders.size} THINGS".takeIf { reminders.size > 1 }), maxLines = 1, modifier = Modifier.weight(1f))
+        CardLabel(lead = listOf(if (reminders.size == 1) "1 THING" else "${reminders.size} THINGS"), maxLines = 1, modifier = Modifier.weight(1f))
         LineIcon(R.drawable.ic_chevron, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
       }
+      Spacer(Modifier.height(10.dp))
+      Text(place, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
       Spacer(Modifier.height(8.dp))
       PlaceChecklist(placeId, place, reminders, onDone, onFieldOpen = { fieldOpen = it })
+    }
+  }
+}
+
+/**
+ * Several time reminders on one day: the day once, with the countdown to the first, then a line each with its
+ * hour, in order. As on a place's list the circle is Done; a tap on the rest of the line opens the reminder. Due when there's
+ * an [onTomorrow], which puts all of them off.
+ */
+@Composable
+private fun DayCard(day: String, reminders: List<Reminder>, zone: ZoneId, countdown: Countdown?, onTomorrow: (() -> Unit)?, appear: Animatable<Float, AnimationVector1D>?, onOpen: (Int) -> Unit, onDone: (List<Reminder>) -> Unit) {
+  val colors = MaterialTheme.colorScheme
+  val due = onTomorrow != null
+  PressCard(onClick = null, onClickLabel = null, warmth = { if (due) 1f else 0f }, appear = { appear?.value ?: 1f }) {
+    Column(Modifier.animateContentSize(tween(Motion.LIST, easing = Motion.EaseUi))) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        LineIcon(R.drawable.ic_clock, tint = if (due) colors.primary else colors.onSurfaceVariant)
+        Spacer(Modifier.width(10.dp))
+        CardLabel(state = "DUE".takeIf { due }, trail = listOf("${reminders.size} THINGS"), maxLines = 1)
+      }
+      Spacer(Modifier.height(10.dp))
+      Row {
+        // A date is a value, like the countdown beside it and the editor's date: numerals, not the serif.
+        Text(day, style = NumeralsSmall.copy(fontWeight = FontWeight.Medium), color = colors.primary, modifier = Modifier.weight(1f).alignByBaseline())
+        countdown?.let { CountdownValue(it, urgent = it.unit == "min", Modifier.alignByBaseline()) }
+      }
+      Spacer(Modifier.height(8.dp))
+      reminders.forEach { reminder ->
+        Row(
+          Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Edit", role = Role.Button) { onOpen(reminder.id) }.padding(vertical = 6.dp)
+        ) {
+          CheckCircle(reminder.text) { onDone(listOf(reminder)) }
+          Spacer(Modifier.width(10.dp))
+          Text(local(reminder.at!!, zone).format(DateTimeFormatter.ofPattern("HH:mm")), style = labelStyle(), color = colors.primary, modifier = Modifier.alignByBaseline())
+          Spacer(Modifier.width(10.dp))
+          Column(Modifier.weight(1f).alignByBaseline()) {
+            Text(reminder.text, style = itemStyle(), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            reminder.repeat?.let { Text(Copy.repeatLabel(it).uppercase(), style = captionStyle(), color = colors.onSurfaceVariant) }
+          }
+        }
+      }
+      if (onTomorrow != null) {
+        Spacer(Modifier.height(6.dp))
+        TextAction("All to tomorrow", onTomorrow, Modifier.align(Alignment.End), vertical = 0.dp, color = colors.onSurfaceVariant)
+      }
     }
   }
 }
@@ -348,17 +412,18 @@ private fun CountdownValue(countdown: Countdown, urgent: Boolean, modifier: Modi
     // Medium unless urgent: semibold sans outweighs the serif title above it.
     RollingNumber(countdown.value, if (urgent) NumeralsSmall else NumeralsSmall.copy(fontWeight = FontWeight.Medium), color, Modifier.alignByBaseline())
     Spacer(Modifier.width(4.dp))
-    Text(countdown.unit.uppercase(), style = MaterialTheme.typography.labelSmall, color = if (urgent) color else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
+    Text(countdown.unit.uppercase(), style = captionStyle(), color = if (urgent) color else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
   }
 }
 
 /**
- * A reminder: icon and label, the text in the serif, then Done and what's left. Due, the card is warm.
+ * A reminder: icon and label, the text in the serif, then Done. Due (there's an [onTomorrow]), the card is warm.
  * Done plays first (the card warms with the Confirm haptic), then the change is saved: a one-off card
  * leaves, a repeating one cools back down while its countdown rolls to the next date.
  */
 @Composable
-private fun ReminderCard(reminder: Reminder, icon: Int, label: List<String>, due: Boolean, trailing: @Composable (Modifier) -> Unit, appear: Animatable<Float, AnimationVector1D>?, onOpen: () -> Unit, onDone: () -> Unit) {
+private fun ReminderCard(reminder: Reminder, icon: Int, label: List<String>, onTomorrow: (() -> Unit)?, trailing: @Composable (Modifier) -> Unit, appear: Animatable<Float, AnimationVector1D>?, onOpen: () -> Unit, onDone: () -> Unit) {
+  val due = onTomorrow != null
   val haptics = LocalHapticFeedback.current
   val reduced = rememberReducedMotion()
   val scope = rememberCoroutineScope()
@@ -372,13 +437,19 @@ private fun ReminderCard(reminder: Reminder, icon: Int, label: List<String>, due
       LineIcon(icon, tint = if (due) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
       Spacer(Modifier.width(10.dp))
       // DUE first when it's there: at a large font size the end of the line is what gets cut.
-      if (due) CardLabel(state = "DUE", trail = label.map { it.uppercase() }, maxLines = 1, modifier = Modifier.weight(1f))
-      else CardLabel(lead = label.map { it.uppercase() }, maxLines = 1, modifier = Modifier.weight(1f))
+      if (due) CardLabel(state = "DUE", trail = label.map { it.uppercase() }, maxLines = 2, modifier = Modifier.weight(1f))
+      // The date in the accent, as on a day's card.
+      else CardLabel(state = label.first().uppercase(), trail = label.drop(1).map { it.uppercase() }, maxLines = 2, modifier = Modifier.weight(1f))
     }
     Spacer(Modifier.height(10.dp))
-    Text(reminder.text, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
-    Spacer(Modifier.height(12.dp))
+    // The countdown at the end of the title's line, as on a day's card.
     Row {
+      Text(reminder.text, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).alignByBaseline())
+      Spacer(Modifier.width(12.dp))
+      trailing(Modifier.alignByBaseline())
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
       TextAction(
         "Done",
         {
@@ -397,13 +468,11 @@ private fun ReminderCard(reminder: Reminder, icon: Int, label: List<String>, due
             busy = false
           }
         },
-        Modifier.alignByBaseline(),
         vertical = 0.dp,
         icon = R.drawable.ic_check,
         onClickLabel = "Done: ${reminder.text}",
       )
-      Spacer(Modifier.weight(1f))
-      trailing(Modifier.alignByBaseline())
+      if (onTomorrow != null) TextAction("Tomorrow", { if (!busy) onTomorrow() }, vertical = 0.dp, color = MaterialTheme.colorScheme.onSurfaceVariant, onClickLabel = "Tomorrow: ${reminder.text}")
     }
   }
 }

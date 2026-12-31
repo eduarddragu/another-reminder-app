@@ -2,4 +2,6 @@
     <string name="app_name">(Another) Reminder App</string>
     <!-- Used in the home greeting ("Don't forget, Eduard."), as in the habit tracker. -->
     <string name="owner_name" translatable="false">Eduard</string>
+    <string name="shortcut_time">At a time</string>
+    <string name="shortcut_place">At a place</string>
 </resources>

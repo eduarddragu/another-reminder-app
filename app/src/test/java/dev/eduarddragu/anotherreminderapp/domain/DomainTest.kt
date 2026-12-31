@@ -34,6 +34,25 @@ class DomainTest {
   }
 
   @Test
+  fun onlyMapsSharesArePlaces() {
+    listOf("Esselunga\nhttps://maps.app.goo.gl/AbC123", "https://www.google.it/maps/place/Duomo", "45.4812, 9.2051").forEach { assertEquals(it, true, MapsShare.isPlace(it)) }
+    listOf("Chiama l'agenzia", "https://www.google.com/search?q=maps", "Costano 12.50, 13.20 al pezzo").forEach { assertEquals(it, false, MapsShare.isPlace(it)) }
+  }
+
+  @Test
+  fun puttingOffKeepsTheHourAndTheRepeat() {
+    val zone = ZoneId.of("Europe/Rome")
+    fun at(d: Int, h: Int) = LocalDateTime.of(2026, 10, d, h, 0).atZone(zone).toInstant()
+    // Monday 5 at 09:00, put off on Wednesday afternoon: Thursday at 09:00, and only then a notification.
+    val weekly = Reminder(1, "bins", at = at(5, 9).toEpochMilli(), fired = true, repeat = Repeat(1, RepeatUnit.WEEKS))
+    val later = weekly.tomorrow(at(7, 15), zone)
+    assertEquals(at(8, 9).toEpochMilli(), later.at)
+    assertEquals(Nudges.Nudge(at(8, 9).toEpochMilli(), Nudges.Kind.DUE), Nudges.next(later, at(7, 15).toEpochMilli(), zone))
+    // Done on Thursday: back on Monday, not on Thursdays from now on.
+    assertEquals(at(12, 9).toEpochMilli(), Data(reminders = listOf(later)).complete(1, at(8, 10), zone).reminder(1)?.at)
+  }
+
+  @Test
   fun repeatingRemindersComeBack() {
     val zone = ZoneId.of("Europe/Rome")
     fun at(y: Int, m: Int, d: Int) = LocalDateTime.of(y, m, d, 9, 0).atZone(zone).toInstant()
@@ -151,11 +170,8 @@ class DomainTest {
 
   @Test
   fun homeLine() {
-    assertEquals("Car tax. It's due.", Copy.homeLine(listOf("Car tax"), null, null, null))
-    assertEquals("2 things are due.", Copy.homeLine(listOf("a", "b"), null, null, "Esselunga"))
-    assertEquals("Car tax, in 3 days.", Copy.homeLine(emptyList(), "Car tax.", Countdown(3, "days"), "Esselunga"))
-    assertEquals("Waiting for you at Esselunga.", Copy.homeLine(emptyList(), null, null, "Esselunga"))
-    assertEquals("Nothing to remember. Suspicious.", Copy.homeLine(emptyList(), null, null, null))
+    assertEquals("Waiting for you at Esselunga.", Copy.homeLine("Esselunga"))
+    assertEquals("Nothing to remember. Suspicious.", Copy.homeLine(null))
   }
 
   @Test
@@ -270,6 +286,9 @@ class DomainTest {
     assertEquals("TOMORROW · 09:00", Copy.whenLabel(LocalDateTime.of(2026, 10, 10, 9, 0), today))
     assertEquals("MON 12 OCT · 09:00", Copy.whenLabel(LocalDateTime.of(2026, 10, 12, 9, 0), today))
     assertEquals("1 JUN 2027 · 09:00", Copy.whenLabel(LocalDateTime.of(2027, 6, 1, 9, 0), today))
+    assertEquals("Mon 12 Oct", Copy.day(LocalDate.of(2026, 10, 12), today))
+    assertEquals("1 Jun 2027", Copy.day(LocalDate.of(2027, 6, 1), today))
+    assertEquals("Yesterday", Copy.day(today.minusDays(1), today))
     assertEquals("TODAY", Copy.whenLabel(LocalDateTime.of(2026, 10, 9, 18, 30), today, time = false))
     assertEquals("You're at Esselunga. Past you left you this:", Copy.placeTitle("Esselunga", 0))
     assertEquals("Hello from Esselunga. You wanted to remember:", Copy.placeTitle("Esselunga", 7))

@@ -1,8 +1,23 @@
 package dev.eduarddragu.anotherreminderapp.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -15,6 +30,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Alignment
@@ -38,7 +54,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -64,50 +79,115 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.min
 
+/**
+ * Mono labels, hours and list numbers: two steps over the tracker's labelMedium. Nothing read to act on goes
+ * under 13sp here, and nothing at all under 12.
+ */
+@Composable
+fun labelStyle(): TextStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 1.2.sp)
+
+/** Mono captions beside something bigger: a countdown's unit, "DATE" over the date. */
+@Composable
+fun captionStyle(): TextStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.6.sp)
+
 /** The heading of a section on every screen: mono capitals in the accent. */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) =
-  Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = modifier)
+  Text(text.uppercase(), style = labelStyle(), color = MaterialTheme.colorScheme.primary, modifier = modifier)
+
+/** A section of a form: its label on the page, an [action] at the end of the label's row, then what's in it. */
+@Composable
+fun Section(label: String, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) =
+  Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      SectionLabel(label, Modifier.weight(1f))
+      action()
+    }
+    content()
+  }
 
 /**
- * Every text field: Material's outlined field on the controls' radius (12dp; Material would round it
- * to 4), with a plain text label.
+ * Every text field, and the only thing with an outline: an outline means "type here". The section's label
+ * names it, so it carries only a [placeholder]; [description] is what TalkBack says.
  */
 @Composable
 fun Field(
   value: String,
   onValueChange: (String) -> Unit,
-  label: String,
+  description: String,
   modifier: Modifier = Modifier,
+  placeholder: String = "",
+  textAlign: TextAlign = TextAlign.Unspecified,
   keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
   keyboardActions: KeyboardActions = KeyboardActions.Default,
   singleLine: Boolean = false,
-  minLines: Int = 1,
-  isError: Boolean = false,
-  suffix: (@Composable () -> Unit)? = null,
-  supportingText: (@Composable () -> Unit)? = null,
-) =
-  OutlinedTextField(
+  trailing: @Composable () -> Unit = {},
+) {
+  val colors = MaterialTheme.colorScheme
+  var focused by remember { mutableStateOf(false) }
+  val edge by animateColorAsState(if (focused) colors.primary else colors.onSurfaceVariant, tween(Motion.SHORT, easing = Motion.EaseUi), label = "field edge")
+  val style = MaterialTheme.typography.bodyLarge
+  BasicTextField(
     value,
     onValueChange,
-    modifier,
-    label = { Text(label) },
-    suffix = suffix,
-    supportingText = supportingText,
-    isError = isError,
+    modifier.onFocusChanged { focused = it.isFocused }.semantics { contentDescription = description },
+    textStyle = style.copy(color = colors.onSurface, textAlign = textAlign),
+    singleLine = singleLine,
+    cursorBrush = SolidColor(colors.primary),
     keyboardOptions = keyboardOptions,
     keyboardActions = keyboardActions,
-    singleLine = singleLine,
-    minLines = minLines,
-    shape = MaterialTheme.shapes.medium,
+    decorationBox = { inner ->
+      Row(Modifier.border(if (focused) 2.dp else 1.dp, edge, MaterialTheme.shapes.medium).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f), propagateMinConstraints = true) {
+          if (value.isEmpty()) Text(placeholder, style = style, color = colors.onSurfaceVariant)
+          inner()
+        }
+        trailing()
+      }
+    },
   )
+}
 
 /**
- * The outline for outlined buttons: one step stronger than Material's default, which nearly vanishes
- * on a tonal card.
+ * The accent as a fill, and what's written on it. At night a solid accent slab is the brightest thing on screen,
+ * brighter than the title: a warm fill with accent text instead.
  */
 @Composable
-fun cardOutline(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+fun accentFill(): Pair<Color, Color> =
+  MaterialTheme.colorScheme.let { if (isSystemInDarkTheme()) it.primaryContainer to it.primary else it.primary to it.onPrimary }
+
+/**
+ * Something to tap in a form, told by its fill and never by an outline: a choice when [selected] is given
+ * ([accentFill] once chosen), a button otherwise.
+ */
+@Composable
+fun Tile(onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean? = null, onClickLabel: String? = null, horizontal: Dp = 16.dp, content: @Composable RowScope.() -> Unit) {
+  val colors = MaterialTheme.colorScheme
+  val interaction = remember { MutableInteractionSource() }
+  val press = pressScale(interaction)
+  val (accent, onAccent) = accentFill()
+  val fill by animateColorAsState(if (selected == true) accent else colors.surfaceContainerLow, tween(Motion.SHORT, easing = Motion.EaseUi), label = "tile")
+  CompositionLocalProvider(LocalContentColor provides if (selected == true) onAccent else colors.onSurface, LocalTextStyle provides MaterialTheme.typography.labelLarge) {
+    Row(
+      modifier
+        .graphicsLayer {
+          scaleX = press.value
+          scaleY = press.value
+        }
+        .clip(MaterialTheme.shapes.medium)
+        .drawBehind { drawRect(fill) }
+        .then(
+          if (selected != null) Modifier.selectable(selected, interaction, indication = null, role = Role.RadioButton, onClick = onClick)
+          else Modifier.clickable(interaction, indication = null, onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
+        )
+        .heightIn(min = 48.dp)
+        .padding(horizontal = horizontal, vertical = 12.dp),
+      horizontalArrangement = Arrangement.Center,
+      verticalAlignment = Alignment.CenterVertically,
+      content = content,
+    )
+  }
+}
 
 /**
  * A text action at the edge of a row or on its own line: accent text with no button box, so it sits
@@ -151,6 +231,13 @@ fun ConfirmDelete(title: String, text: String, onYes: () -> Unit, onNo: () -> Un
 fun ConfirmDiscard(onDiscard: () -> Unit, onKeep: () -> Unit) =
   Confirm(R.drawable.ic_trash, "Discard changes?", "What you changed here goes. Nothing else does.", yes = "Discard", no = "Keep editing", onYes = onDiscard, onNo = onKeep)
 
+/**
+ * The way out of a dialog, beside its [TextAction]. Not TextButtons: their own padding adds to the dialog's, and
+ * the words float 12dp off the corner its text is aligned to.
+ */
+@Composable
+fun DialogDismiss(text: String, onClick: () -> Unit) = TextAction(text, onClick, Modifier.padding(end = 16.dp), vertical = 0.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
 @Composable
 private fun Confirm(@DrawableRes icon: Int, title: String, text: String, yes: String, no: String, onYes: () -> Unit, onNo: () -> Unit) {
   AlertDialog(
@@ -158,8 +245,8 @@ private fun Confirm(@DrawableRes icon: Int, title: String, text: String, yes: St
     icon = { LineIcon(icon, size = 24.dp, tint = danger) },
     title = { Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center) },
     text = { Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-    confirmButton = { TextButton(onYes) { Text(yes, color = danger) } },
-    dismissButton = { TextButton(onNo) { Text(no, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+    confirmButton = { TextAction(yes, onYes, vertical = 0.dp, color = danger) },
+    dismissButton = { DialogDismiss(no, onNo) },
     shape = MaterialTheme.shapes.extraLarge,
   )
 }
@@ -263,7 +350,7 @@ fun CardLabel(modifier: Modifier = Modifier, lead: List<String> = emptyList(), s
         append(it)
       }
     },
-    style = MaterialTheme.typography.labelMedium,
+    style = labelStyle(),
     color = colors.onSurfaceVariant,
     maxLines = maxLines,
     overflow = TextOverflow.Ellipsis,
@@ -279,14 +366,14 @@ fun NumberedSteps(items: List<String>, startDelay: Long) {
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     items.forEachIndexed { index, item ->
       Row(Modifier.rise(arrival[index], 8.dp)) {
-        Text("%02d".format(index + 1), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(32.dp).padding(top = 3.dp))
-        Text(item, style = MaterialTheme.typography.bodyLarge)
+        Text("%02d".format(index + 1), style = labelStyle(), color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(32.dp).alignByBaseline())
+        Text(item, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.alignByBaseline())
       }
     }
   }
 }
 
-/** The serif italic line under a title (Home's "Car tax, in 3 days."), as the habit tracker's. */
+/** The serif italic line under a title (Home's "Waiting for you at Esselunga."), as the habit tracker's. */
 @Composable
 fun lineStyle(): TextStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 26.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium)
 
@@ -332,12 +419,12 @@ fun PressCard(onClick: (() -> Unit)?, onClickLabel: String?, modifier: Modifier 
  */
 @Composable
 fun SaveButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, label: String = "Save") {
-  val colors = MaterialTheme.colorScheme
+  val (accent, onAccent) = accentFill()
   Button(
     onClick = onClick,
     enabled = enabled,
     shape = MaterialTheme.shapes.medium,
-    colors = ButtonDefaults.buttonColors(disabledContainerColor = colors.primary, disabledContentColor = colors.onPrimary.copy(alpha = 0.5f)),
+    colors = ButtonDefaults.buttonColors(accent, onAccent, disabledContainerColor = accent, disabledContentColor = onAccent.copy(alpha = 0.5f)),
     modifier = modifier.heightIn(min = 48.dp),
   ) { ButtonLabel(R.drawable.ic_check, label) }
 }

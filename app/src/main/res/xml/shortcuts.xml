@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hold the app's icon: straight to a new reminder of either kind (MainActivity.readIntent). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="time" android:icon="@drawable/ic_shortcut_time" android:shortcutShortLabel="@string/shortcut_time">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.eduarddragu.anotherreminderapp" android:targetClass="dev.eduarddragu.anotherreminderapp.MainActivity">
+            <extra android:name="new" android:value="time" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="place" android:icon="@drawable/ic_shortcut_place" android:shortcutShortLabel="@string/shortcut_place">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.eduarddragu.anotherreminderapp" android:targetClass="dev.eduarddragu.anotherreminderapp.MainActivity">
+            <extra android:name="new" android:value="place" />
+        </intent>
+    </shortcut>
+</shortcuts>
