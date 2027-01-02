@@ -48,7 +48,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
 import dev.eduarddragu.anotherreminderapp.theme.Motion
+import dev.eduarddragu.anotherreminderapp.theme.NumeralsSmall
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
@@ -197,15 +199,15 @@ fun Tile(onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean? 
  * out that shouldn't invite a tap can be muted.
  */
 @Composable
-fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, vertical: Dp = 12.dp, color: Color = MaterialTheme.colorScheme.primary, @DrawableRes icon: Int? = null, onClickLabel: String? = null) {
+fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, vertical: Dp = 12.dp, color: Color = MaterialTheme.colorScheme.primary, @DrawableRes icon: Int? = null, iconColumn: Dp = 18.dp, iconGap: Dp = 6.dp, onClickLabel: String? = null) {
   val shown = if (enabled) color else color.copy(alpha = 0.38f)
   Row(
     modifier.touchTarget(Modifier.clickable(enabled = enabled, onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)).padding(vertical = vertical),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     if (icon != null) {
-      LineIcon(icon, size = 18.dp, tint = shown)
-      Spacer(Modifier.width(6.dp))
+      Box(Modifier.width(iconColumn), contentAlignment = Alignment.Center) { LineIcon(icon, size = 18.dp, tint = shown) }
+      Spacer(Modifier.width(iconGap))
     }
     Text(text, style = MaterialTheme.typography.labelLarge, color = shown)
   }
@@ -372,6 +374,13 @@ fun NumberedSteps(items: List<String>, startDelay: Long) {
     }
   }
 }
+
+/** The title of every card (a day, a place, a reminder) and the values set beside it, one step over the items under it. The serif is for a screen's own title. */
+fun cardTitleStyle(): TextStyle = NumeralsSmall.copy(fontWeight = FontWeight.Medium, fontSize = 18.sp, lineHeight = 24.sp, letterSpacing = 0.sp)
+
+/** As tall as a card title's first line, scaling with the system's text size so leading icons and chevrons stay centred on it. */
+@Composable
+fun cardTitleLine(): Dp = with(LocalDensity.current) { cardTitleStyle().lineHeight.toDp() }
 
 /** The serif italic line under a title (Home's "Waiting for you at Esselunga."), as the habit tracker's. */
 @Composable
