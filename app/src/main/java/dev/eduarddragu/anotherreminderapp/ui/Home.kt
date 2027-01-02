@@ -3,6 +3,8 @@ package dev.eduarddragu.anotherreminderapp.ui
 import androidx.compose.foundation.layout.Arrangement
 import dev.eduarddragu.anotherreminderapp.ui.components.labelStyle
 import dev.eduarddragu.anotherreminderapp.ui.components.captionStyle
+import dev.eduarddragu.anotherreminderapp.ui.components.cardTitleStyle
+import dev.eduarddragu.anotherreminderapp.ui.components.cardTitleLine
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -27,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.SnackbarHostState
@@ -74,7 +77,6 @@ import dev.eduarddragu.anotherreminderapp.domain.Data
 import dev.eduarddragu.anotherreminderapp.domain.Reminder
 import dev.eduarddragu.anotherreminderapp.theme.Motion
 import dev.eduarddragu.anotherreminderapp.theme.Numerals
-import dev.eduarddragu.anotherreminderapp.theme.NumeralsSmall
 import dev.eduarddragu.anotherreminderapp.theme.fadeThrough
 import dev.eduarddragu.anotherreminderapp.ui.components.Beacon
 import dev.eduarddragu.anotherreminderapp.ui.components.accentFill
@@ -231,7 +233,7 @@ fun HomeScreen(data: Data, problems: List<Problem>, onOpen: (Int?) -> Unit, onPl
     index += dueDays.size
     if (notes.isNotEmpty()) {
       val i = index
-      item(key = "label-To sort") { SectionLabel("To sort", Modifier.padding(top = if (i == 0) 16.dp else 24.dp, bottom = 8.dp).animateItem()) }
+      item(key = "label-To sort") { SectionLabel("To sort", Modifier.padding(top = if (i == 0) 16.dp else 12.dp, bottom = 8.dp).animateItem()) }
       item(key = "notes") { Box(Modifier.padding(bottom = 8.dp).animateItem()) { NotesCard(notes, cardStep(i), onOpen, done) } }
       index++
     }
@@ -257,7 +259,7 @@ fun HomeScreen(data: Data, problems: List<Problem>, onOpen: (Int?) -> Unit, onPl
     // One card per place, with everything to do there: the zucca and the sweetener are one trip.
     val groups = atPlace.groupBy { it.placeId!! }.toList()
     if (groups.isNotEmpty()) {
-      item(key = "label-At a place") { SectionLabel("At a place", Modifier.padding(top = if (index == 0) 16.dp else 24.dp, bottom = 8.dp).animateItem()) }
+      item(key = "label-At a place") { SectionLabel("At a place", Modifier.padding(top = if (index == 0) 16.dp else 12.dp, bottom = 8.dp).animateItem()) }
       itemsIndexed(groups, key = { _, (placeId, _) -> "place-$placeId" }) { i, (placeId, reminders) ->
         Box(Modifier.padding(bottom = 8.dp).animateItem(fadeInSpec = tween(Motion.SHORT, easing = Motion.EaseUi), placementSpec = tween(Motion.LIST, easing = Motion.EaseUi), fadeOutSpec = tween(Motion.FADE_OUT))) {
           PlaceCard(placeId, data.place(placeId)?.name.orEmpty(), reminders, cardStep(index + i), onDone = done, onOpenPlace = { onOpenPlace(placeId) })
@@ -285,7 +287,7 @@ private fun fractionLeft(now: LocalDateTime, at: LocalDateTime): Float {
 private fun LazyListScope.section(title: String, days: List<Pair<LocalDate, List<Reminder>>>, firstIndex: Int, card: @Composable (List<Reminder>, Int) -> Unit) {
   if (days.isEmpty()) return
   // The first section sits closer to the compass above it.
-  item(key = "label-$title") { SectionLabel(title, Modifier.padding(top = if (firstIndex == 0) 16.dp else 24.dp, bottom = 8.dp).animateItem()) }
+  item(key = "label-$title") { SectionLabel(title, Modifier.padding(top = if (firstIndex == 0) 16.dp else 12.dp, bottom = 8.dp).animateItem()) }
   // A reminder alone on its day is keyed by itself: a repeating one keeps its card when Done moves it to another day.
   itemsIndexed(days, key = { _, (date, reminders) -> reminders.singleOrNull()?.id ?: "$title-$date" }) { i, (_, reminders) ->
     Box(
@@ -341,27 +343,37 @@ private fun BeaconCenter(due: Int, countdown: Countdown?) {
   }
 }
 
+/** Quiet hairline separating a list card's header from its items. */
+@Composable
+private fun CardHairline() = HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+
 /**
- * Everything to do at one place: the place's label, then its checklist, written and edited right here.
- * A tap anywhere else on the card (the label, the margins) opens the place's page; the chevron says so.
+ * Everything to do at one place: the place's title row, a hairline, then its checklist, written and edited right here.
+ * A tap anywhere else on the card (the title, the margins) opens the place's page; the chevron says so.
  */
 @Composable
 private fun PlaceCard(placeId: Int, place: String, reminders: List<Reminder>, appear: Animatable<Float, AnimationVector1D>?, onDone: (List<Reminder>) -> Unit, onOpenPlace: () -> Unit) {
   val focus = LocalFocusManager.current
   var fieldOpen by remember { mutableStateOf(false) }
+  val titleLine = cardTitleLine()
   // While a line is being typed, a tap on the card only closes it (and keeps what was typed).
   PressCard(onClick = { if (fieldOpen) focus.clearFocus() else onOpenPlace() }, onClickLabel = "Open $place", appear = { appear?.value ?: 1f }) {
     Column(Modifier.animateContentSize(tween(Motion.LIST, easing = Motion.EaseUi))) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
+      Row(verticalAlignment = Alignment.Top) {
         // Muted: the accent is for what's due and for actions, so a due card stands out.
-        LineIcon(R.drawable.ic_pin, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.width(22.dp).height(titleLine), contentAlignment = Alignment.Center) {
+          LineIcon(R.drawable.ic_pin, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Spacer(Modifier.width(10.dp))
-        CardLabel(lead = listOf(if (reminders.size == 1) "1 THING" else "${reminders.size} THINGS"), maxLines = 1, modifier = Modifier.weight(1f))
-        LineIcon(R.drawable.ic_chevron, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(place, style = cardTitleStyle(), color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.height(titleLine), contentAlignment = Alignment.Center) {
+          LineIcon(R.drawable.ic_chevron, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
       }
-      Spacer(Modifier.height(10.dp))
-      Text(place, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      Spacer(Modifier.height(8.dp))
+      Spacer(Modifier.height(12.dp))
+      CardHairline()
+      Spacer(Modifier.height(6.dp))
       PlaceChecklist(placeId, place, reminders, onDone, onFieldOpen = { fieldOpen = it })
     }
   }
@@ -373,11 +385,11 @@ private fun NotesCard(notes: List<Reminder>, appear: Animatable<Float, Animation
   PressCard(onClick = null, onClickLabel = null, appear = { appear?.value ?: 1f }) {
     Column(Modifier.animateContentSize(tween(Motion.LIST, easing = Motion.EaseUi))) {
       notes.forEach { note ->
-        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Pick a place or a time", role = Role.Button) { onOpen(note.id) }.padding(vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Pick a place or a time", role = Role.Button) { onOpen(note.id) }.padding(vertical = 5.dp)) {
           CheckCircle(note.text) { onDone(listOf(note)) }
           Spacer(Modifier.width(10.dp))
           Text(note.text, Modifier.weight(1f), style = itemStyle(), maxLines = 3, overflow = TextOverflow.Ellipsis)
-          LineIcon(R.drawable.ic_chevron, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+          LineIcon(R.drawable.ic_chevron, Modifier.height(itemLine()), size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
     }
@@ -385,7 +397,7 @@ private fun NotesCard(notes: List<Reminder>, appear: Animatable<Float, Animation
 }
 
 /**
- * Several time reminders on one day: the day once, with the countdown to the first, then a line each with its
+ * Several time reminders on one day: the day once, with the countdown to the first (or DUE), then a line each with its
  * hour, in order. As on a place's list the circle is Done; a tap on the rest of the line opens the reminder. Due when there's
  * an [onTomorrow], which puts all of them off.
  */
@@ -393,23 +405,25 @@ private fun NotesCard(notes: List<Reminder>, appear: Animatable<Float, Animation
 private fun DayCard(day: String, reminders: List<Reminder>, zone: ZoneId, countdown: Countdown?, onTomorrow: (() -> Unit)?, appear: Animatable<Float, AnimationVector1D>?, onOpen: (Int) -> Unit, onDone: (List<Reminder>) -> Unit) {
   val colors = MaterialTheme.colorScheme
   val due = onTomorrow != null
+  val titleLine = cardTitleLine()
   PressCard(onClick = null, onClickLabel = null, warmth = { if (due) 1f else 0f }, appear = { appear?.value ?: 1f }) {
     Column(Modifier.animateContentSize(tween(Motion.LIST, easing = Motion.EaseUi))) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        LineIcon(R.drawable.ic_clock, tint = if (due) colors.primary else colors.onSurfaceVariant)
+      Row(verticalAlignment = Alignment.Top) {
+        Box(Modifier.width(22.dp).height(titleLine), contentAlignment = Alignment.Center) {
+          LineIcon(R.drawable.ic_clock, size = 20.dp, tint = if (due) colors.primary else colors.onSurfaceVariant)
+        }
         Spacer(Modifier.width(10.dp))
-        CardLabel(state = "DUE".takeIf { due }, trail = listOf("${reminders.size} THINGS"), maxLines = 1)
+        Text(day, style = cardTitleStyle(), color = colors.primary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).alignByBaseline())
+        Spacer(Modifier.width(12.dp))
+        if (due) Text("DUE", style = captionStyle(), color = colors.primary, modifier = Modifier.alignByBaseline())
+        else countdown?.let { CountdownValue(it, urgent = it.unit == "min", Modifier.alignByBaseline()) }
       }
-      Spacer(Modifier.height(10.dp))
-      Row {
-        // A date is a value, like the countdown beside it and the editor's date: numerals, not the serif.
-        Text(day, style = NumeralsSmall.copy(fontWeight = FontWeight.Medium), color = colors.primary, modifier = Modifier.weight(1f).alignByBaseline())
-        countdown?.let { CountdownValue(it, urgent = it.unit == "min", Modifier.alignByBaseline()) }
-      }
-      Spacer(Modifier.height(8.dp))
+      Spacer(Modifier.height(12.dp))
+      CardHairline()
+      Spacer(Modifier.height(6.dp))
       reminders.forEach { reminder ->
         Row(
-          Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Edit", role = Role.Button) { onOpen(reminder.id) }.padding(vertical = 6.dp)
+          Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Edit", role = Role.Button) { onOpen(reminder.id) }.padding(vertical = 5.dp)
         ) {
           CheckCircle(reminder.text) { onDone(listOf(reminder)) }
           Spacer(Modifier.width(10.dp))
@@ -422,7 +436,7 @@ private fun DayCard(day: String, reminders: List<Reminder>, zone: ZoneId, countd
         }
       }
       if (onTomorrow != null) {
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         TextAction("All to tomorrow", onTomorrow, Modifier.align(Alignment.End), vertical = 0.dp, color = colors.onSurfaceVariant)
       }
     }
@@ -434,15 +448,14 @@ private fun DayCard(day: String, reminders: List<Reminder>, zone: ZoneId, countd
 private fun CountdownValue(countdown: Countdown, urgent: Boolean, modifier: Modifier = Modifier) {
   val color = if (urgent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
   Row(modifier.clearAndSetSemantics { contentDescription = "In ${countdown.value} ${countdown.unit}" }) {
-    // Medium unless urgent: semibold sans outweighs the serif title above it.
-    RollingNumber(countdown.value, if (urgent) NumeralsSmall else NumeralsSmall.copy(fontWeight = FontWeight.Medium), color, Modifier.alignByBaseline())
+    RollingNumber(countdown.value, if (urgent) cardTitleStyle().copy(fontWeight = FontWeight.SemiBold) else cardTitleStyle(), color, Modifier.alignByBaseline())
     Spacer(Modifier.width(4.dp))
     Text(countdown.unit.uppercase(), style = captionStyle(), color = if (urgent) color else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
   }
 }
 
 /**
- * A reminder: icon and label, the text in the serif, then Done. Due (there's an [onTomorrow]), the card is warm.
+ * A reminder: icon and label, the text, then Done. Due (there's an [onTomorrow]), the card is warm.
  * Done plays first (the card warms with the Confirm haptic), then the change is saved: a one-off card
  * leaves, a repeating one cools back down while its countdown rolls to the next date.
  */
@@ -466,10 +479,10 @@ private fun ReminderCard(reminder: Reminder, icon: Int, label: List<String>, onT
       // The date in the accent, as on a day's card.
       else CardLabel(state = label.first().uppercase(), trail = label.drop(1).map { it.uppercase() }, maxLines = 2, modifier = Modifier.weight(1f))
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
     // The countdown at the end of the title's line, as on a day's card.
     Row {
-      Text(reminder.text, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).alignByBaseline())
+      Text(reminder.text, style = cardTitleStyle(), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).alignByBaseline())
       Spacer(Modifier.width(12.dp))
       trailing(Modifier.alignByBaseline())
     }

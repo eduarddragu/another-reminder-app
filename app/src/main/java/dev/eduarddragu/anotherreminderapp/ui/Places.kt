@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import dev.eduarddragu.anotherreminderapp.ui.components.touchTarget
 import dev.eduarddragu.anotherreminderapp.ui.components.labelStyle
 import dev.eduarddragu.anotherreminderapp.ui.components.captionStyle
+import dev.eduarddragu.anotherreminderapp.ui.components.cardTitleStyle
 import dev.eduarddragu.anotherreminderapp.ui.components.Tile
 import dev.eduarddragu.anotherreminderapp.ui.components.accentFill
 import dev.eduarddragu.anotherreminderapp.ui.components.Section
@@ -208,8 +209,8 @@ fun PlacesScreen(data: Data, onOpen: (Int?) -> Unit) {
                 Spacer(Modifier.width(10.dp))
                 CardLabel(lead = listOf(spots(place.spots.size).uppercase()), state = if (waiting > 0) (if (waiting == 1) "1 REMINDER" else "$waiting REMINDERS") else null, maxLines = 1)
               }
-              Spacer(Modifier.height(10.dp))
-              Text(place.name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+              Spacer(Modifier.height(8.dp))
+              Text(place.name, style = cardTitleStyle(), color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(12.dp))
             SpotMap(place.spots, Modifier.size(72.dp).clip(MaterialTheme.shapes.medium))

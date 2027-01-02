@@ -6,8 +6,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.font.FontWeight
-import dev.eduarddragu.anotherreminderapp.theme.NumeralsSmall
+import dev.eduarddragu.anotherreminderapp.ui.components.cardTitleStyle
 import dev.eduarddragu.anotherreminderapp.ui.components.captionStyle
 import dev.eduarddragu.anotherreminderapp.ui.components.DialogDismiss
 import dev.eduarddragu.anotherreminderapp.ui.components.Field
@@ -372,7 +371,7 @@ private fun ValueTile(caption: String, detail: String?, value: String, modifier:
     Column(Modifier.weight(1f)) {
       Text(listOfNotNull(caption, detail).joinToString(" · ").uppercase(), style = captionStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
       Spacer(Modifier.height(4.dp))
-      Text(value, style = NumeralsSmall.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.primary)
+      Text(value, style = cardTitleStyle(), color = MaterialTheme.colorScheme.primary)
     }
     LineIcon(R.drawable.ic_chevron, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }

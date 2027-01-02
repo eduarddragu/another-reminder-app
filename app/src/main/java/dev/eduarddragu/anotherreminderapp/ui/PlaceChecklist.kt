@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.eduarddragu.anotherreminderapp.R
 import dev.eduarddragu.anotherreminderapp.data.Store
 import dev.eduarddragu.anotherreminderapp.domain.Checklist
@@ -141,7 +142,7 @@ fun PlaceChecklist(placeId: Int, placeName: String, reminders: List<Reminder>, o
             editing = reminder.id
             draft = reminder.text
           }
-          .padding(vertical = 6.dp),
+          .padding(vertical = 5.dp),
         verticalAlignment = Alignment.Top,
       ) {
         CheckCircle(reminder.text) { onDone(listOf(reminder)) }
@@ -160,21 +161,21 @@ fun PlaceChecklist(placeId: Int, placeName: String, reminders: List<Reminder>, o
       }
     }
     if (adding) {
-      Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+      Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
         // Where the next check will be.
-        Box(Modifier.width(22.dp).height(itemLine()), contentAlignment = Alignment.Center) { Box(Modifier.size(20.dp).border(1.5.dp, colors.outline, CircleShape)) }
+        Box(Modifier.width(22.dp).height(itemLine()), contentAlignment = Alignment.Center) { Box(Modifier.size(18.dp).border(1.25.dp, colors.outline, CircleShape)) }
         Spacer(Modifier.width(10.dp))
         InlineField(draft, { draft = it }, "Another thing", onSubmit = ::add, onClose = { if (adding) add(); adding = false }, Modifier.weight(1f))
       }
     }
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth()) {
       if (canAdd && !adding) {
         TextAction("Add", {
           editing?.let { open -> reminders.firstOrNull { it.id == open }?.let(::save) }
           draft = ""
           adding = true
-        }, Modifier.alignByBaseline(), vertical = 0.dp, icon = R.drawable.ic_plus, onClickLabel = "Add something at $placeName")
+        }, Modifier.alignByBaseline(), vertical = 0.dp, icon = R.drawable.ic_plus, iconColumn = 22.dp, iconGap = 10.dp, onClickLabel = "Add something at $placeName")
       }
       Spacer(Modifier.weight(1f))
       if (reminders.size > 1 && !adding && editing == null) {
@@ -231,11 +232,11 @@ private suspend fun offerUndo(context: Context, snackbar: SnackbarHostState, mes
 
 /** An item's text, read or typed: a full line height, with the text centred in it, or it would sit above its circle's centre. */
 @Composable
-internal fun itemStyle() = MaterialTheme.typography.bodyLarge.copy(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))
+internal fun itemStyle() = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))
 
-/** As tall as an item's first line, which grows with the system's text size: the circles stay centred on it. */
+/** As tall as an item's first line, which grows with the system's text size: what stands beside it stays centred on it. */
 @Composable
-private fun itemLine() = with(LocalDensity.current) { itemStyle().lineHeight.toDp() }
+internal fun itemLine() = with(LocalDensity.current) { itemStyle().lineHeight.toDp() }
 
 /** The round check of an item called [text], in the header's 22dp icon column: a tap is Done. */
 @Composable
@@ -243,7 +244,7 @@ internal fun CheckCircle(text: String, onDone: () -> Unit) {
   val haptics = LocalHapticFeedback.current
   Box(Modifier.width(22.dp).height(itemLine()), contentAlignment = Alignment.Center) {
     Box(
-      Modifier.size(20.dp)
+      Modifier.size(18.dp)
         .touchTarget(
           Modifier.clickable(onClickLabel = "Done", role = Role.Checkbox) {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -251,7 +252,7 @@ internal fun CheckCircle(text: String, onDone: () -> Unit) {
           }.semantics { contentDescription = text }
         )
         // Muted at rest (still 3:1 on the card, it's a control); the accent stays on "Add" and "All done".
-        .border(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)
+        .border(1.25.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)
     )
   }
 }
